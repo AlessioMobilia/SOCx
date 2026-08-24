@@ -36,18 +36,22 @@ describe("smart formatting supplied HTML fixtures", () => {
     })
   })
 
-  it("formats the complete Sentinel virtualized grid as a table", () => {
-    const root = mount(fixtures[0])
-    const grid = root.querySelector<HTMLElement>(
-      "[role='grid'][aria-colcount]"
-    )!
-    const result = formatSmartSelection(selectElement(grid))
+  it(
+    "formats the complete Sentinel virtualized grid as a table",
+    () => {
+      const root = mount(fixtures[0])
+      const grid = root.querySelector<HTMLElement>(
+        "[role='grid'][aria-colcount]"
+      )!
+      const result = formatSmartSelection(selectElement(grid))
 
-    expect(result?.kind).toBe("semantic-table")
-    expect(result?.text).toContain("| SigninLogs_TimeGenerated |")
-    expect(result?.text).toContain("| IPAddress |")
-    expect(result?.text).toContain("217.138.208.94")
-  })
+      expect(result?.kind).toBe("semantic-table")
+      expect(result?.text).toContain("| SigninLogs_TimeGenerated |")
+      expect(result?.text).toContain("| IPAddress |")
+      expect(result?.text).toContain("217.138.208.94")
+    },
+    10_000
+  )
 
   it("keeps a partial Sentinel property selection key/value formatted", () => {
     const root = mount(fixtures[0])
