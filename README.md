@@ -92,10 +92,15 @@ You can install SOCx directly from your browser’s official store:
   class, scope, binary/hex representations, and expanded IPv6 form. Individual
   IPs and supported subnet blocks can be checked with AbuseIPDB from the same
   workspace. Complete reports can be copied per network, for the full list, or
-  only for flagged results. CIDR blocks are also recognized by Bulk Check and
-  by the floating IOC button. Free-plan block limits are enforced locally by
+  only for flagged results. A compact copy action exports just the subnet and
+  original-input IP lists. CIDR blocks are also recognized by Bulk Check and
+  by the floating IOC button. Technical fields include accessible explanatory
+  tooltips. Free-plan block limits are enforced locally by
   default; users with a paid AbuseIPDB subscription can enable paid mode so
   larger ranges are sent to the API and validated against their actual plan.
+  Abuse results include block metadata, per-IP confidence and report counts,
+  ownership/usage data, hostnames, whitelist/TOR signals, and recent report
+  context whenever those fields are returned by the API.
 
 - ✨ **Smart selection formatting**
   Selected EDR, SIEM, OSINT, JSON, CEF, logfmt, key/value, CSV, HTML table, and

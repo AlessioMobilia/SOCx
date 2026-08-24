@@ -351,10 +351,15 @@ Run this matrix on all three browsers before a release:
    special-use ranges, `/31`, `/32`, `/127`, `/128`, and invalid prefixes.
    Verify masks, broadcast rules, full and usable ranges, large IPv6 counts,
    individual-IP and subnet AbuseIPDB checks, confidence filtering, per-network
-   copy, copy-all, copy-flagged, and TXT export. In free mode, AbuseIPDB block
-   checks must skip IPv4 ranges broader than `/24` and IPv6 ranges broader than
-   `/64` without retrying them. With **Paid AbuseIPDB plan** enabled, those
-   requests must reach the API and surface any plan-specific provider error.
+   copy, copy-all, compact target-list copy, copy-flagged, and TXT export.
+   AbuseIPDB results should expose the documented block metadata and expandable
+   single-IP details, including recent verbose reports when available.
+   Confirm technical-field tooltips work with hover and keyboard focus and that
+   a single member IP is omitted from detailed clipboard output. Free-mode
+   AbuseIPDB block checks must skip IPv4 ranges broader than `/24` and IPv6
+   ranges broader than `/64` without retrying them. With **Paid AbuseIPDB
+   plan** enabled, those requests must reach the API and surface any
+   plan-specific provider error.
 8. Open Field Notes from the popup. Chrome and Edge must open `sidePanel`;
    Firefox must open `sidebarAction`. Confirm notes persist after closing it.
 9. Open VirusTotal, AbuseIPDB and a representative mix of supported static,
