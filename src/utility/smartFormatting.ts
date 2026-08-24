@@ -29,6 +29,7 @@ type Matrix = {
   semanticHeaders: boolean
   explicitHeaders: boolean
   source: "table" | "grid"
+  selected?: boolean
 }
 
 const cleanText = (value: string | null | undefined): string =>
@@ -340,7 +341,15 @@ const splitMatrixRows = (
       if (cell) headers[index] = cell
     })
   })
-  return { rows, headers, explicitHeaders: true }
+  const spanningTitleOnly =
+    headerRows.length === 1 &&
+    headers.filter(Boolean).length === 1 &&
+    columnCount > 1
+  return {
+    rows,
+    headers: spanningTitleOnly ? undefined : headers,
+    explicitHeaders: !spanningTitleOnly
+  }
 }
 
 const inferHeadersFromCells = (
@@ -489,7 +498,26 @@ const matrixCandidate = (matrix: Matrix): SmartFormatResult | null => {
   const firstColumnIsLabels = normalizedRows.every(
     (row) => row[0] && row[1] && isLikelyLabel(row[0])
   )
-  const isKeyValue = columnCount === 2 && firstColumnIsLabels
+  const firstColumnContainsData = normalizedRows.some((row) => {
+    const value = row[0]
+    return (
+      looksLikeStandaloneValue(value) ||
+      /^(?=.{1,253}\.?$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\.?$/i.test(
+        value
+      )
+    )
+  })
+  const selectedKeyValueRow = matrix.selected && normalizedRows.length === 1
+  const headerSignalsKeyValue =
+    matrix.headers?.[0] != null &&
+    /^(?:attribute|entity|field|key|name|parameter|property|setting)$/i.test(
+      normalizeLabel(matrix.headers[0])
+    )
+  const isKeyValue =
+    columnCount === 2 &&
+    firstColumnIsLabels &&
+    !firstColumnContainsData &&
+    (!matrix.explicitHeaders || selectedKeyValueRow || headerSignalsKeyValue)
 
   if (isKeyValue) {
     return {
@@ -559,6 +587,19 @@ const extractSemanticPairs = (
         "label, button, input, select, textarea, [role='button'], [role='checkbox'], [role='tab'], [role='switch']"
       )
       .forEach((element) => element.remove())
+
+    const directText = Array.from(clone.childNodes)
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => cleanText(node.textContent))
+      .filter(Boolean)
+    const blockValues = Array.from(clone.children)
+      .filter((element) => element.matches("div, p, li, dd"))
+      .map((element) => readElementText(element as HTMLElement))
+      .filter(Boolean)
+    if (directText.length === 0 && blockValues.length > 1) {
+      return unique(blockValues).join(", ")
+    }
+
     return cleanText(clone.textContent)
   }
 
@@ -610,6 +651,48 @@ const extractSemanticPairs = (
 
   addDefinitionPairs("dt", "dd")
   addDefinitionPairs("[role='term']", "[role='definition']")
+
+  const semanticMarker = (element: Element): string =>
+    [
+      element.className,
+      element.getAttribute("data-testid"),
+      element.getAttribute("data-test")
+    ]
+      .filter((value): value is string => typeof value === "string")
+      .join(" ")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+
+  const labelMarkerPattern =
+    /(?:^|[\s_-])(label|title|header|key|field[\s_-]?name|term)(?:[\s_-]|$)/i
+  const valueMarkerPattern =
+    /(?:^|[\s_-])(body|content|description|message|value)(?:[\s_-]|$)/i
+
+  container.querySelectorAll<HTMLElement>("*").forEach((label) => {
+    if (!labelMarkerPattern.test(semanticMarker(label))) return
+    if (
+      label.matches("button, [role='button']") ||
+      label.querySelector("button")
+    )
+      return
+
+    const parent = label.parentElement
+    if (!parent || parent.matches("button, [role='button']")) return
+    const siblings = Array.from(parent.children)
+    const labelIndex = siblings.indexOf(label)
+    if (labelIndex < 0) return
+
+    const valueElements = siblings
+      .slice(labelIndex + 1)
+      .filter((element) => valueMarkerPattern.test(semanticMarker(element)))
+    if (valueElements.length === 0) return
+
+    const key = readElementText(label)
+    if (!isLikelyLabel(key)) return
+    const values = valueElements
+      .map((element) => readValueWithoutControls(element))
+      .filter(Boolean)
+    if (values.length > 0) addPair(key, unique(values).join(", "))
+  })
 
   container
     .querySelectorAll<HTMLElement>(
@@ -1628,7 +1711,8 @@ const formatSelectedTable = (
       headers: normalizedHeaders,
       semanticHeaders: !!normalizedHeaders,
       explicitHeaders: headerLayouts.length > 0,
-      source: startRoot.matches("table") ? "table" : "grid"
+      source: startRoot.matches("table") ? "table" : "grid",
+      selected: true
     })
   }
 

@@ -135,6 +135,70 @@ describe("smart formatting", () => {
     expect(result?.text).toContain("Time:        12:45:20")
   })
 
+  it("keeps nested block values attached to their explicit field label", () => {
+    const result = formatSmartContainer(
+      fromHtml(`
+        <div class="item-673">
+          <div class="title-616">Sistema operativo</div>
+          <div class="message-617">
+            <div>Windows 11 64-bit</div>
+            <div>(Rilascio 24H2 Build 26100.8655)</div>
+          </div>
+        </div>
+        <div class="item-673">
+          <div class="title-616">Indirizzi IP</div>
+          <div class="message-617">
+            <div>Privato: 10.2.105.110</div>
+            <div>Pubblico: 81.126.57.238</div>
+            <button type="button">Vedi informazioni indirizzo IP</button>
+          </div>
+        </div>
+      `)
+    )
+
+    expect(result?.kind).toBe("semantic-key-value")
+    expect(result?.text).toBe(
+      [
+        "Sistema operativo: Windows 11 64-bit, (Rilascio 24H2 Build 26100.8655)",
+        "Indirizzi IP:      Privato: 10.2.105.110, Pubblico: 81.126.57.238"
+      ].join("\n")
+    )
+  })
+
+  it("formats one metadata key with several sibling values without shifting later fields", () => {
+    const result = formatSmartContainer(
+      fromHtml(`
+        <div class="ms-MetaDataItem root-1176">
+          <h3 class="header-1177">Kerberos kdc options</h3>
+          <div class="body-1178">Canonicalize, Renewable, Forwardable</div>
+        </div>
+        <div class="ms-MetaDataItem root-1176">
+          <h3 class="header-1177">Source computer supported encryption types</h3>
+          <div class="body-1178">
+            <div>Aes256CtsHmacSha196</div>
+            <div>Aes128CtsHmacSha196</div>
+            <div>Rc4Hmac</div>
+          </div>
+        </div>
+        <div class="ms-MetaDataItem root-1176">
+          <h3 class="header-1177">Authorization data size</h3>
+          <div class="body-1178">167</div>
+        </div>
+      `)
+    )
+
+    expect(result?.kind).toBe("semantic-key-value")
+    expect(result?.text).toContain(
+      "Kerberos kdc options:                       Canonicalize, Renewable, Forwardable"
+    )
+    expect(result?.text).toContain(
+      "Source computer supported encryption types: Aes256CtsHmacSha196, Aes128CtsHmacSha196, Rc4Hmac"
+    )
+    expect(result?.text).toContain(
+      "Authorization data size:                    167"
+    )
+  })
+
   it("parses alternating key and value lines copied without punctuation", () => {
     const result = formatSmartContainer(
       fromHtml(`<pre>Network
