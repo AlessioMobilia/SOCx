@@ -340,6 +340,8 @@ Further format documentation lives in the pack repository:
 
 ## 🛠️ Development and release documentation
 
+See the [SOCx 1.5.5 release notes](docs/RELEASE_NOTES_1.5.5.md) for deduplicated
+intelligence summaries, complete VirusTotal file hashes and aligned exports.
 See the [SOCx 1.5.4 release notes](docs/RELEASE_NOTES_1.5.4.md) for multi-value
 smart formatting and the revised query builder. See the [SOCx 1.5.3 release
 notes](docs/RELEASE_NOTES_1.5.3.md) for the Query workspace dark-mode fix. See
