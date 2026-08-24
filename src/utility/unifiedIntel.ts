@@ -198,6 +198,16 @@ export const buildUnifiedIntelFacts = (data: any): UnifiedIntelFact[] => {
   return disambiguateLabels(deduped)
 }
 
+export const excludeUnifiedIntelFactLabels = (
+  facts: UnifiedIntelFact[],
+  excludedLabels: readonly string[]
+): UnifiedIntelFact[] => {
+  const excluded = new Set(
+    excludedLabels.map((label) => label.trim().toLowerCase())
+  )
+  return facts.filter((fact) => !excluded.has(fact.label.trim().toLowerCase()))
+}
+
 export const formatUnifiedIntelReport = (data: any): string => {
   const facts = buildUnifiedIntelFacts(data)
   if (facts.length === 0) return ""

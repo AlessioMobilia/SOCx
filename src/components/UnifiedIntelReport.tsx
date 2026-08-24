@@ -8,6 +8,7 @@ import {
 } from "../utility/intelFormatting"
 import {
   buildUnifiedIntelFacts,
+  excludeUnifiedIntelFactLabels,
   formatUnifiedIntelReport
 } from "../utility/unifiedIntel"
 
@@ -30,6 +31,7 @@ export interface UnifiedIntelReportProps {
   data: any
   copyPrefix?: string
   emptyMessage?: string
+  excludedQuickFactLabels?: readonly string[]
   initialFieldCount?: number
 }
 
@@ -38,11 +40,16 @@ const UnifiedIntelReport: React.FC<UnifiedIntelReportProps> = ({
   data,
   copyPrefix = "",
   emptyMessage = "No structured intelligence available yet.",
+  excludedQuickFactLabels = [],
   initialFieldCount = 8
 }) => {
   const facts = useMemo(() => buildUnifiedIntelFacts(data), [data])
-  const quickFacts = facts.slice(0, initialFieldCount)
-  const additionalFacts = facts.slice(initialFieldCount)
+  const quickFactCandidates = useMemo(
+    () => excludeUnifiedIntelFactLabels(facts, excludedQuickFactLabels),
+    [excludedQuickFactLabels, facts]
+  )
+  const quickFacts = quickFactCandidates.slice(0, initialFieldCount)
+  const additionalFacts = quickFactCandidates.slice(initialFieldCount)
   const report = useMemo(() => formatUnifiedIntelReport(data), [data])
 
   return (

@@ -375,6 +375,9 @@ Run this matrix on all three browsers before a release:
    CIDR-only input must not render **Input IP verdicts** or a pending IP state;
    explicit standalone IPs must render it. Additional intelligence must use the
    same shared **Raw intel**, **Quick facts** and copy presentation as Bulk Check.
+   Subnet-verdict Quick facts must omit network, netmask, min/max address,
+   possible-host and address-space fields already visible in the calculator;
+   the Raw intel report and exports must retain them.
    Network result cards must remain one per row at every viewport width so their
    full calculator and intelligence details have enough horizontal space. Each
    information icon must expose only the styled tooltip (hover and keyboard

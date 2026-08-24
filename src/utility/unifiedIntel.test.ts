@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   buildUnifiedIntelFacts,
+  excludeUnifiedIntelFactLabels,
   formatUnifiedIntelReport
 } from "./unifiedIntel"
 import { buildUnifiedExportTable } from "./utils"
@@ -49,6 +50,39 @@ describe("unified intelligence report", () => {
     })
     expect(report).toContain("IP-API status:")
     expect(report).toContain("IPinfo status:")
+  })
+
+  it("can hide duplicate calculator fields from quick facts only", () => {
+    const facts = buildUnifiedIntelFacts({
+      AbuseIPDB: {
+        data: {
+          networkAddress: "12.76.8.0",
+          netmask: "255.255.255.0",
+          numPossibleHosts: 256,
+          reportedAddress: [{ ipAddress: "12.76.8.8", numReports: 2 }]
+        }
+      }
+    })
+    const quickFacts = excludeUnifiedIntelFactLabels(facts, [
+      "network",
+      "NETMASK",
+      "Possible hosts"
+    ])
+
+    expect(quickFacts.map((fact) => fact.label)).not.toContain("Network")
+    expect(quickFacts.map((fact) => fact.label)).not.toContain("Netmask")
+    expect(quickFacts.map((fact) => fact.label)).toContain("Reported IPs")
+    expect(
+      formatUnifiedIntelReport({
+        AbuseIPDB: {
+          data: {
+            networkAddress: "12.76.8.0",
+            netmask: "255.255.255.0",
+            reportedAddress: []
+          }
+        }
+      })
+    ).toContain("Network:")
   })
 
   it("shows ProxyCheck risk flags only when detected", () => {

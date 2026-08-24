@@ -80,6 +80,14 @@ const storage = new Storage({ area: "local" })
 const INPUT_KEY = "subnetToolkitInput"
 const PREFILL_KEY = "subnetCheckPrefill"
 const LOOKBACK_DAYS = 30
+const SUBNET_DUPLICATE_QUICK_FACT_LABELS = [
+  "Network",
+  "Netmask",
+  "Minimum address",
+  "Maximum address",
+  "Possible hosts",
+  "Address space"
+] as const
 
 const clamp = (value: number, min: number, max: number, fallback: number) =>
   Number.isFinite(value)
@@ -1228,6 +1236,9 @@ const SubnetToolkit = () => {
                             <UnifiedIntelReport
                               data={getSubnetUnifiedPayload(group)}
                               copyPrefix={`## ${info.cidr}`}
+                              excludedQuickFactLabels={
+                                SUBNET_DUPLICATE_QUICK_FACT_LABELS
+                              }
                               initialFieldCount={6}
                             />
                             {reportedAddresses.length > 0 ? (
