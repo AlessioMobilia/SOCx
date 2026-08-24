@@ -46,6 +46,34 @@ describe("smart formatting public selection flow", () => {
     expect(formatSelectedText(selection, snapshot)).toBe("Host: pc-01")
   })
 
+  it("keeps every selected value when one field contains multiple items", () => {
+    const { selection } = selectRoot(`
+      <div id="root">
+        <div class="item-673">
+          <div class="title-616" data-rect="100,100,120">Indirizzi IP</div>
+          <div class="message-617">
+            <div data-rect="260,100,160">Privato: 10.2.105.110</div>
+            <div data-rect="260,124,180">Pubblico: 81.126.57.238</div>
+            <button type="button">Vedi informazioni indirizzo IP</button>
+          </div>
+        </div>
+        <div class="item-673">
+          <div class="title-616" data-rect="100,160,120">Indirizzo MAC</div>
+          <div class="message-617" data-rect="260,160,160">88-AE-DD-41-F0-AE</div>
+        </div>
+      </div>
+    `)
+    const snapshot = captureSmartSelection(selection)!
+
+    expect(snapshot.visual?.geometryAvailable).toBe(true)
+    expect(formatSelectedText(selection, snapshot)).toBe(
+      [
+        "Indirizzi IP:  Privato: 10.2.105.110, Pubblico: 81.126.57.238",
+        "Indirizzo MAC: 88-AE-DD-41-F0-AE"
+      ].join("\n")
+    )
+  })
+
   it("uses the frozen rendered text when no structured interpretation is safe", () => {
     const { root, selection } = selectRoot(`
       <article id="root">

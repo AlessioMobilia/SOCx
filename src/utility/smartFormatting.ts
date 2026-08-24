@@ -858,6 +858,9 @@ const extractSemanticPairs = (
   ).map((pair) => pair.split("\u0000") as [string, string])
 }
 
+const normalizeSemanticSelectionText = (value: string): string =>
+  cleanText(value).toLowerCase().replace(/,\s*/g, " ")
+
 const formatSelectedSemanticPairs = (
   selection: Selection,
   visual: VisualSelectionSnapshot | null
@@ -870,13 +873,13 @@ const formatSelectedSemanticPairs = (
 
   let pairs = extractSemanticPairs(fragment)
   if (visual?.geometryAvailable) {
-    const visibleText = cleanText(
+    const visibleText = normalizeSemanticSelectionText(
       visual.tokens.map((token) => token.text).join(" ")
-    ).toLowerCase()
+    )
     pairs = pairs.filter(
       ([key, value]) =>
-        visibleText.includes(cleanText(key).toLowerCase()) &&
-        visibleText.includes(cleanText(value).toLowerCase())
+        visibleText.includes(normalizeSemanticSelectionText(key)) &&
+        visibleText.includes(normalizeSemanticSelectionText(value))
     )
   }
   if (pairs.length === 0) return null
