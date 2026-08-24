@@ -213,6 +213,14 @@ const buildAbuseHighlight = (entry: BulkCheckSummaryRow): ServiceHighlight => {
   }
 
   const payload = entry.result?.AbuseIPDB
+  if (payload?.skipped) {
+    return {
+      label: "AbuseIPDB",
+      status: "skipped",
+      headline:
+        typeof payload.error === "string" ? payload.error : "Not applicable"
+    }
+  }
   if (payload?.error) {
     return {
       label: "AbuseIPDB",
@@ -229,6 +237,15 @@ const buildAbuseHighlight = (entry: BulkCheckSummaryRow): ServiceHighlight => {
       status: status.status,
       headline:
         status.status === "pending" ? "Awaiting response..." : status.text
+    }
+  }
+
+  if (Array.isArray(data.reportedAddress)) {
+    const reported = data.reportedAddress.length
+    return {
+      label: "AbuseIPDB",
+      status: applyServiceSeverity(status.status, deriveAbuseSeverity(payload)),
+      headline: `${reported} reported IP${reported === 1 ? "" : "s"} in block`
     }
   }
 
@@ -375,6 +392,14 @@ const buildQuickFacts = (entry: BulkCheckSummaryRow): QuickFact[] => {
     if (nvdCve.cisaExploitAdd) {
       addFact("CISA KEV", `Since ${nvdCve.cisaExploitAdd}`, { tone: "danger" })
     }
+  }
+
+  if (Array.isArray(abuseData?.reportedAddress)) {
+    addFact("Reported IPs", abuseData.reportedAddress.length, {
+      tone: abuseData.reportedAddress.length > 0 ? "warning" : "success"
+    })
+    addFact("Range start", abuseData.minAddress)
+    addFact("Range end", abuseData.maxAddress)
   }
 
   addFact(

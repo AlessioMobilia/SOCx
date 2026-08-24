@@ -55,14 +55,14 @@ export const SHORTCUT_COMMANDS: ShortcutCommand[] = [
   },
   {
     id: "open-subnet-extractor",
-    label: "Subnet extractor",
-    helper: "Opens the CIDR extractor.",
+    label: "IP & subnet intelligence",
+    helper: "Opens the IP calculator and AbuseIPDB workspace.",
     page: "tabs/subnet-extractor.html"
   },
   {
     id: "open-subnet-check",
-    label: "Subnet abuse check",
-    helper: "Opens the AbuseIPDB subnet drill-down.",
+    label: "IP & subnet abuse check",
+    helper: "Opens the unified IP and subnet intelligence workspace.",
     page: "tabs/subnet-check.html"
   }
 ]

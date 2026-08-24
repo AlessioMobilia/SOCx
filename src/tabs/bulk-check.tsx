@@ -83,7 +83,7 @@ const canServiceHandleType = (
     return false
   }
   if (service === "AbuseIPDB") {
-    return rawType === "IP"
+    return rawType === "IP" || rawType === "Subnet"
   }
   if (service === "VirusTotal") {
     return ["IP", "Domain", "URL", "Hash"].includes(rawType)
@@ -122,6 +122,23 @@ const describeVirusTotalPayload = (payload: any): BulkServiceStatus => {
 }
 
 const describeAbusePayload = (payload: any): BulkServiceStatus => {
+  const blockReports = Array.isArray(payload?.data?.reportedAddress)
+    ? payload.data.reportedAddress.length
+    : null
+  if (blockReports !== null) {
+    return blockReports > 0
+      ? {
+          name: "AbuseIPDB",
+          status: "flagged",
+          text: `${blockReports} reported IP${blockReports === 1 ? "" : "s"}`
+        }
+      : {
+          name: "AbuseIPDB",
+          status: "clean",
+          text: "No reported IPs"
+        }
+  }
+
   const score = Number(payload?.data?.abuseConfidenceScore) || 0
   const reports = Number(payload?.data?.totalReports) || 0
   if (score >= 50 || reports > 0) {
@@ -197,6 +214,17 @@ export const buildServiceStatus = (
       name: service,
       status: "pending",
       text: "Awaiting check"
+    }
+  }
+
+  if (servicePayload?.skipped) {
+    return {
+      name: service,
+      status: "skipped",
+      text:
+        typeof servicePayload.error === "string"
+          ? servicePayload.error
+          : "Not applicable"
     }
   }
 
@@ -361,6 +389,8 @@ const BulkCheck = () => {
     (summary: IOCSummary, ignores: string[]) => {
       const ignoreSet = new Set(ignores)
       const hasIp = Boolean(summary["IP"]?.length) && !ignoreSet.has("IP")
+      const hasSubnet =
+        Boolean(summary["Subnet"]?.length) && !ignoreSet.has("Subnet")
       const hasVtType = ["Domain", "URL", "Hash"].some(
         (type) => Boolean(summary[type]?.length) && !ignoreSet.has(type)
       )
@@ -370,7 +400,7 @@ const BulkCheck = () => {
       if (hasVtType) {
         nextServices.push("VirusTotal")
       }
-      if (hasIp) {
+      if (hasIp || hasSubnet) {
         nextServices.push("AbuseIPDB")
       }
       if (hasCve) {

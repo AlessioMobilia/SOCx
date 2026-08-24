@@ -18,6 +18,11 @@ describe("IOC service catalog", () => {
     )
     expect(servicesConfig.availableServices.Hash).toContain("CIRCLHashlookup")
     expect(servicesConfig.availableServices.CVE).toEqual(["NVD", "Google"])
+    expect(servicesConfig.availableServices.Subnet).toEqual([
+      "AbuseIPDB",
+      "RIPEstat",
+      "Google"
+    ])
   })
 
   it("builds encoded direct lookup URLs", () => {
@@ -35,6 +40,9 @@ describe("IOC service catalog", () => {
     ).toContain("/lookup/sha1/")
     expect(servicesConfig.services.NVD.url("CVE", "cve-2021-44228")).toBe(
       "https://nvd.nist.gov/vuln/detail/CVE-2021-44228"
+    )
+    expect(servicesConfig.services.AbuseIPDB.url("Subnet", "8.8.8.0/24")).toBe(
+      "https://www.abuseipdb.com/check-block/8.8.8.0/24"
     )
   })
 })

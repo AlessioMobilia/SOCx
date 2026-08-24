@@ -274,6 +274,10 @@ export const identifyIOC = (text: string): string | null => {
     return "CVE"
   }
 
+  if (normalizeSubnet(text)) {
+    return "Subnet"
+  }
+
   // Check if the input is a MAC address
   if (macAddressRegex.test(text)) {
     return "MAC"
@@ -419,6 +423,14 @@ const DEFANGED_SCHEME_SEPARATOR = "(?::\\/\\/|\\[:\\]\\/\\/|\\[:\\/\\/\\])"
 
 const IOC_IPV6_REGEX = new RegExp(IPV6_REGEX_SOURCE, "gi")
 const IOC_IPV4_REGEX = new RegExp(`\\b${IPV4_ADDRESS_SOURCE}\\b`, "g")
+const IOC_IPV4_SUBNET_REGEX = new RegExp(
+  `\\b${IPV4_ADDRESS_SOURCE}\\s*\\/\\s*(?:3[0-2]|[12]?\\d)\\b`,
+  "gi"
+)
+const IOC_IPV6_SUBNET_REGEX = new RegExp(
+  `${IPV6_REGEX_SOURCE}\\s*\\/\\s*(?:12[0-8]|1[01]?\\d|\\d?\\d)`,
+  "gi"
+)
 // Word boundaries are ASCII-only, so IDN labels rely on explicit lookarounds.
 const IOC_DOMAIN_REGEX = new RegExp(
   `(?<![\\w.@-])${DOMAIN_REGEX_SOURCE}(?![\\w-])`,
@@ -441,6 +453,10 @@ const IOC_DEFANGED_IP_REGEX = new RegExp(
   `\\b(?:\\d{1,3}${DEFANGED_DOT}){3}\\d{1,3}\\b`,
   "gi"
 )
+const IOC_DEFANGED_SUBNET_REGEX = new RegExp(
+  `\\b(?:\\d{1,3}${DEFANGED_DOT}){3}\\d{1,3}\\s*\\/\\s*(?:3[0-2]|[12]?\\d)\\b`,
+  "gi"
+)
 const DEFANGED_AT =
   "(?:@|\\[\\s*(?:@|at)\\s*\\]|\\(\\s*(?:@|at)\\s*\\)|\\{\\s*(?:@|at)\\s*\\})"
 const IOC_DEFANGED_EMAIL_REGEX = new RegExp(
@@ -452,7 +468,7 @@ const IOC_ASN_REGEX = /\bAS\d{1,5}(?:\.\d{1,5})?\b/gi
 const IOC_CVE_REGEX = /\bCVE-\d{4}-\d{4,}\b/gi
 
 const COMBINED_IOC_REGEX = new RegExp(
-  `(${IOC_CVE_REGEX.source}|${IOC_IPV6_REGEX.source}|${IOC_IPV4_REGEX.source}|${IOC_DEFANGED_EMAIL_REGEX.source}|${IOC_DOMAIN_REGEX.source}|${IOC_URL_REGEX.source}|${IOC_MD5_REGEX.source}|${IOC_SHA1_REGEX.source}|${IOC_SHA256_REGEX.source}|${IOC_EMAIL_REGEX.source}|${IOC_DEFANGED_URL_REGEX.source}|${IOC_DEFANGED_DOMAIN_REGEX.source}|${IOC_DEFANGED_IP_REGEX.source}|${IOC_MAC_REGEX.source}|${IOC_ASN_REGEX.source})`,
+  `(${IOC_CVE_REGEX.source}|${IOC_IPV4_SUBNET_REGEX.source}|${IOC_IPV6_SUBNET_REGEX.source}|${IOC_DEFANGED_SUBNET_REGEX.source}|${IOC_IPV6_REGEX.source}|${IOC_IPV4_REGEX.source}|${IOC_DEFANGED_EMAIL_REGEX.source}|${IOC_DOMAIN_REGEX.source}|${IOC_URL_REGEX.source}|${IOC_MD5_REGEX.source}|${IOC_SHA1_REGEX.source}|${IOC_SHA256_REGEX.source}|${IOC_EMAIL_REGEX.source}|${IOC_DEFANGED_URL_REGEX.source}|${IOC_DEFANGED_DOMAIN_REGEX.source}|${IOC_DEFANGED_IP_REGEX.source}|${IOC_MAC_REGEX.source}|${IOC_ASN_REGEX.source})`,
   "gi"
 )
 
@@ -465,6 +481,11 @@ export const canonicalizeIOC = (value: string): string => {
   const trimmed = value.trim()
   if (!trimmed) {
     return trimmed
+  }
+
+  const subnet = normalizeSubnet(trimmed)
+  if (subnet) {
+    return subnet.subnet
   }
 
   if (/^cve-\d/i.test(trimmed) || /^as\d/i.test(trimmed)) {
@@ -1033,11 +1054,12 @@ export const parseAndFormatResults = (data: any): string => {
   console.log("IP Intel Signals:", ipIntelSignals)
 
   if (data?.AbuseIPDB?.data || ipIntelSignals.length > 0) {
+    const abusePayload = data?.AbuseIPDB?.data
     lines.push(
-      formatAbuseIPDBData(data?.AbuseIPDB, ipIntelSignals).replace(
-        /^AbuseIPDB\r?\n/,
-        ""
-      )
+      (Array.isArray(abusePayload?.reportedAddress)
+        ? formatSubnetAbuseData(data.AbuseIPDB)
+        : formatAbuseIPDBData(data?.AbuseIPDB, ipIntelSignals)
+      ).replace(/^AbuseIPDB\r?\n/, "")
     )
     lines.push("") // Separazione
   }
@@ -1059,6 +1081,30 @@ export const parseAndFormatResults = (data: any): string => {
 export const formatIOCClipboardEntry = (ioc: string, data: any): string => {
   const content = parseAndFormatResults(data).trim()
   return content && content !== "-" ? `## ${ioc}\n${content}\n---\n\n` : ""
+}
+
+export const formatSubnetAbuseData = (abuseData: any): string => {
+  const data = abuseData?.data
+  if (!data || !Array.isArray(data.reportedAddress)) return ""
+
+  const reported = data.reportedAddress
+  const lines = [
+    "AbuseIPDB",
+    `Network: ${data.networkAddress ?? "N/A"}`,
+    `Range: ${data.minAddress ?? "N/A"} - ${data.maxAddress ?? "N/A"}`,
+    `Reported IPs: ${reported.length}`
+  ]
+
+  for (const entry of reported) {
+    lines.push(
+      "",
+      `IP: ${entry?.ipAddress ?? "N/A"}`,
+      `Reports: ${entry?.numReports ?? entry?.totalReports ?? "N/A"}`,
+      `Most Recent Report: ${entry?.mostRecentReport ?? "N/A"}`
+    )
+  }
+
+  return lines.join("\n")
 }
 
 export const formatAbuseIPDBData = (
@@ -1770,10 +1816,8 @@ export const buildExportTables = (
 export const exportResultsByEngine = (results: { [key: string]: any }) => {
   const { virusTotal, abuseIPDB, nvd } = buildExportTables(results)
 
-  if (virusTotal.length > 1)
-    downloadCSV(virusTotal, "VirusTotal_IOC_Results")
-  if (abuseIPDB.length > 1)
-    downloadCSV(abuseIPDB, "AbuseIPDB_IOC_Results")
+  if (virusTotal.length > 1) downloadCSV(virusTotal, "VirusTotal_IOC_Results")
+  if (abuseIPDB.length > 1) downloadCSV(abuseIPDB, "AbuseIPDB_IOC_Results")
   if (nvd.length > 1) downloadCSV(nvd, "NVD_CVE_Results")
 }
 

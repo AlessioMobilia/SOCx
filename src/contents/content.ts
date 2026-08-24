@@ -791,7 +791,7 @@ if (!(window as any)._formatScriptInitialized) {
     }
 
     const vtSupported = ["IP", "Domain", "URL", "Hash"]
-    const abuseSupported = ["IP"]
+    const abuseSupported = ["IP", "Subnet"]
     const nvdSupported = ["CVE"]
     const isSupported =
       vtSupported.includes(type) ||
@@ -967,7 +967,11 @@ if (!(window as any)._formatScriptInitialized) {
   function getIOCInfo(ioc: string): Promise<any> {
     const type = identifyIOC(ioc)
     const selectedServices = [
-      type === "IP" ? "AbuseIPDB" : type === "CVE" ? "NVD" : "VirusTotal"
+      type === "IP" || type === "Subnet"
+        ? "AbuseIPDB"
+        : type === "CVE"
+          ? "NVD"
+          : "VirusTotal"
     ]
     console.log("Selected services:", selectedServices)
     return getEnrichmentPrefs().then((prefs) =>

@@ -104,4 +104,15 @@ describe("hasFailedLookup", () => {
     expect(hasFailedLookup({})).toBe(false)
     expect(hasFailedLookup(undefined)).toBe(false)
   })
+
+  it("does not retry subnet ranges intentionally skipped by the free API", () => {
+    expect(
+      hasFailedLookup({
+        AbuseIPDB: {
+          error: "Free AbuseIPDB block checks support IPv4 /24 to /32 only.",
+          skipped: true
+        }
+      })
+    ).toBe(false)
+  })
 })

@@ -119,10 +119,10 @@
         "description": "Open the SOCx rule builder"
       },
       "open-subnet-extractor": {
-        "description": "Open the SOCx subnet extractor"
+        "description": "Open the SOCx IP and subnet intelligence workspace"
       },
       "open-subnet-check": {
-        "description": "Open the SOCx subnet abuse check"
+        "description": "Open the SOCx IP and subnet abuse check"
       }
     },
     "browser_specific_settings": {

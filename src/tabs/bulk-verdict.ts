@@ -42,6 +42,13 @@ export const deriveAbuseSeverity = (payload: any): Severity | null => {
     return null
   }
 
+  if (Array.isArray(data.reportedAddress)) {
+    const reported = data.reportedAddress.length
+    if (reported >= 10) return "high"
+    if (reported > 0) return "medium"
+    return "low"
+  }
+
   const abuseScore = Number(data.abuseConfidenceScore) || 0
   const totalReports = Number(data.totalReports) || 0
   if (abuseScore >= 60 || totalReports >= 10) {
@@ -232,11 +239,15 @@ export const hasFailedLookup = (payload: unknown): boolean => {
     return false
   }
   const record = payload as Record<string, any>
-  if (record.error) {
+  if (record.error && !record.skipped) {
     return true
   }
   return Object.values(record).some(
-    (value) => value && typeof value === "object" && Boolean(value.error)
+    (value) =>
+      value &&
+      typeof value === "object" &&
+      Boolean(value.error) &&
+      !value.skipped
   )
 }
 

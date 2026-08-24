@@ -89,11 +89,6 @@ const Popup = () => {
     chrome.tabs.create({ url })
   }
 
-  const handleSubnetCheckClick = () => {
-    const url = chrome.runtime.getURL("/tabs/subnet-check.html")
-    chrome.tabs.create({ url })
-  }
-
   const handleOpenSidePanelClick = () => {
     const extensionApi = chrome as CrossBrowserExtensionApi
 
@@ -143,7 +138,6 @@ const Popup = () => {
       onBulkCheckClick={handleBulkCheckClick}
       onQueryWorkspaceClick={handleQueryWorkspaceClick}
       onSubnetExtractorClick={handleSubnetExtractorClick}
-      onSubnetCheckClick={handleSubnetCheckClick}
       onOpenSidePanelClick={handleOpenSidePanelClick}
       onClearHistory={handleClearHistory}
       onToggleTheme={() => setIsDarkMode((prev) => !prev)}

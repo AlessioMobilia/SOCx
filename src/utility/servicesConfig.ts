@@ -23,9 +23,11 @@ export const servicesConfig = {
     },
     AbuseIPDB: {
       title: "Check on AbuseIPDB",
-      supportedTypes: ["IP"],
+      supportedTypes: ["IP", "Subnet"],
       url: (type: string, text: string) =>
-        `https://www.abuseipdb.com/check/${text}`
+        type === "Subnet"
+          ? `https://www.abuseipdb.com/check-block/${text}`
+          : `https://www.abuseipdb.com/check/${text}`
     },
     NVD: {
       title: "Check on NVD",
@@ -209,7 +211,8 @@ export const servicesConfig = {
         "Email",
         "ASN",
         "MAC",
-        "CVE"
+        "CVE",
+        "Subnet"
       ],
       url: (type: string, text: string) =>
         `https://www.google.com/search?q="${encodeURIComponent(text)}"`
@@ -250,7 +253,7 @@ export const servicesConfig = {
     },
     RIPEstat: {
       title: "Check on RIPEstat",
-      supportedTypes: ["IP", "Domain", "ASN"],
+      supportedTypes: ["IP", "Domain", "ASN", "Subnet"],
       url: (type: string, text: string) =>
         `https://stat.ripe.net/resource/${encodeURIComponent(text)}`
     },
@@ -294,6 +297,7 @@ export const servicesConfig = {
   },
 
   availableServices: {
+    Subnet: ["AbuseIPDB", "RIPEstat", "Google"],
     IP: [
       "VirusTotal",
       "AbuseIPDB",

@@ -2,7 +2,6 @@ import {
   AdjustmentsHorizontalIcon,
   BoltIcon,
   DocumentTextIcon,
-  ExclamationCircleIcon,
   ExclamationTriangleIcon,
   GlobeAltIcon,
   MagnifyingGlassIcon,
@@ -17,7 +16,6 @@ interface PopupUIProps {
   onBulkCheckClick: () => void
   onQueryWorkspaceClick: () => void
   onSubnetExtractorClick: () => void
-  onSubnetCheckClick: () => void
   onOpenSidePanelClick: () => void
   onClearHistory: () => void
   onToggleTheme: () => void
@@ -30,7 +28,6 @@ const PopupUI: React.FC<PopupUIProps> = ({
   onBulkCheckClick,
   onQueryWorkspaceClick,
   onSubnetExtractorClick,
-  onSubnetCheckClick,
   onOpenSidePanelClick,
   onClearHistory,
   onToggleTheme,
@@ -55,16 +52,10 @@ const PopupUI: React.FC<PopupUIProps> = ({
       action: onBulkCheckClick
     },
     {
-      label: "Subnet extractor",
-      helper: "Derive CIDR blocks",
+      label: "IP & subnet intelligence",
+      helper: "Calculate & check AbuseIPDB",
       icon: GlobeAltIcon,
       action: onSubnetExtractorClick
-    },
-    {
-      label: "Subnet abuse check",
-      helper: "AbuseIPDB drill-down",
-      icon: ExclamationCircleIcon,
-      action: onSubnetCheckClick
     },
     {
       label: "Field notes",

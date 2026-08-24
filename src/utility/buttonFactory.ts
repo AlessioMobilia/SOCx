@@ -233,13 +233,19 @@ export function createButton(
   }
 
   const theme =
-    type === "IP"
+    type === "IP" || type === "Subnet"
       ? THEMES.abuse
       : type === "CVE"
         ? THEMES.nvd
         : THEMES.virustotal
   const label =
-    type === "IP" ? "AbuseIPDB" : type === "CVE" ? "NVD CVE" : "VirusTotal"
+    type === "IP"
+      ? "AbuseIPDB"
+      : type === "Subnet"
+        ? "AbuseIPDB Subnet"
+        : type === "CVE"
+          ? "NVD CVE"
+          : "VirusTotal"
 
   applyBaseStyling(button, theme, label)
   button.id = "IOCButton_SOCx"

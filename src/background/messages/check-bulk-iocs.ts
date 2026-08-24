@@ -4,13 +4,16 @@ import { Storage } from "@plasmohq/storage"
 
 import {
   checkAbuseIPDB,
+  checkAbuseIPDBSubnet,
   checkIpapi,
   checkNvdCve,
   checkProxyCheck,
   checkVirusTotal
 } from "../../utility/api"
+import { calculateIPNetwork } from "../../utility/ipCalculator"
 import {
   identifyIOC,
+  normalizeSubnet,
   showNotification,
   uniqueStrings
 } from "../../utility/utils"
@@ -31,6 +34,8 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
 
     const virusTotalApiKey = await storage.get<string>("virusTotalApiKey")
     const abuseIPDBApiKey = await storage.get<string>("abuseIPDBApiKey")
+    const abuseIPDBPaidPlan =
+      (await storage.get<boolean>("abuseIPDBPaidPlan")) === true
     const ipapiGlobal =
       (await storage.get<boolean>("ipapiEnrichmentEnabled")) === true
     const proxyCheckApiKey = await storage.get<string>("proxyCheckApiKey")
@@ -93,6 +98,54 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
             } catch (err) {
               console.warn("ProxyCheck error:", err)
               result.ProxyCheck = { error: "Fetch failed" }
+            }
+          }
+        }
+      }
+
+      if (services.includes("AbuseIPDB") && type === "Subnet") {
+        const subnet = normalizeSubnet(ioc)
+        const baseAddress = subnet?.subnet.split("/")[0] ?? ""
+        const networkInfo = subnet
+          ? calculateIPNetwork(baseAddress, subnet.prefix)
+          : null
+
+        if (!subnet || !networkInfo) {
+          result.AbuseIPDB = { error: "Invalid subnet" }
+        } else if (!networkInfo.isPublic) {
+          result.AbuseIPDB = {
+            error: `${networkInfo.scope} - not checked`,
+            skipped: true
+          }
+        } else if (
+          !abuseIPDBPaidPlan &&
+          subnet.version === 4 &&
+          subnet.prefix < 24
+        ) {
+          result.AbuseIPDB = {
+            error:
+              "Free AbuseIPDB block checks support IPv4 /24 to /32 only. Enable Paid AbuseIPDB plan in IP & Subnet Intelligence to let the API validate larger blocks.",
+            skipped: true
+          }
+        } else if (
+          !abuseIPDBPaidPlan &&
+          subnet.version === 6 &&
+          subnet.prefix < 64
+        ) {
+          result.AbuseIPDB = {
+            error:
+              "Free AbuseIPDB block checks support IPv6 /64 to /128 only. Enable Paid AbuseIPDB plan in IP & Subnet Intelligence to let the API validate larger blocks.",
+            skipped: true
+          }
+        } else if (!abuseIPDBApiKey) {
+          result.AbuseIPDB = { error: "Missing AbuseIPDB API key" }
+        } else {
+          try {
+            result.AbuseIPDB = await checkAbuseIPDBSubnet(subnet.subnet)
+          } catch (err) {
+            console.warn("AbuseIPDB subnet error:", err)
+            result.AbuseIPDB = {
+              error: err instanceof Error ? err.message : "Fetch failed"
             }
           }
         }
