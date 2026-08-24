@@ -73,10 +73,13 @@ You can install SOCx directly from your browser’s official store:
   Check enables IP-API by default only when that key exists, while floating IOC
   lookups never start it without a key. IPinfo can be enabled with a token and
   automatically uses Core/Plus data when the plan supports it, falling back to
-  the free Lite country/ASN endpoint otherwise. Provider toggles are available in Extension Settings,
-  Bulk Check and IP & Subnet Intelligence, and the global settings also apply
-  to the floating IOC button. Provider failures are isolated and do not discard
-  successful results from the other engines.
+  the free Lite country/ASN endpoint otherwise. Bulk Check selects all six
+  providers from its existing **Services** area; the same compact controls are
+  used in IP & Subnet Intelligence, while global settings also apply to the
+  floating IOC button. Returned fields are deduplicated into one
+  provider-agnostic report shared by result cards, clipboard actions and the
+  single-table CSV/XLSX exports. Provider failures remain inline in that report
+  and do not discard successful results from the other engines.
 
 - 💾 **Complete settings backup**
   Extension Settings can export and restore a versioned JSON backup containing
@@ -111,6 +114,8 @@ You can install SOCx directly from your browser’s official store:
   class, scope, binary/hex representations, and expanded IPv6 form. Individual
   IPs can be enriched with IP-API and IPinfo, while supported subnet blocks and
   individual IPs can be checked with AbuseIPDB from the same workspace.
+  CIDR-only input does not create a redundant individual-IP verdict; that
+  section appears only for addresses explicitly entered outside a CIDR.
   Complete reports can be copied per network, for the full list, or
   only for flagged results. A compact copy action exports just the subnet and
   original-input IP lists. CIDR blocks are also recognized by Bulk Check and

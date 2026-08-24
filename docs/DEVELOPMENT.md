@@ -47,9 +47,9 @@ lock and is also used by the publication workflow.
   opened as extension tabs. The legacy extractor and abuse-check URLs mount the
   same workspace so commands and saved links remain compatible.
 - `src/utility`: IOC parsing, API clients, exports, storage, and UI helpers.
-  `ipEnrichment.ts` owns IP-API/IPinfo defaults, schema normalization and shared
-  copy/UI facts so Bulk Check, floating results and the subnet workspace remain
-  consistent.
+  `ipEnrichment.ts` owns IP-API/IPinfo defaults and schema normalization;
+  `unifiedIntel.ts` merges and deduplicates all provider fields for the shared
+  Bulk Check, floating-result and subnet-workspace report.
 - `src/utility/query`: untrusted pack validation, source pinning, dialects,
   rendering, grouping, faceted filtering (`paletteFilters.ts`), starred queries
   (`favorites.ts`), language mini-guide metadata (`guides.ts`), expandable
@@ -343,16 +343,19 @@ Run this matrix on all three browsers before a release:
    verify capped aliases and valid/invalid/unsigned signature states; for
    domains verify compact WHOIS/certificate details; for AbuseIPDB verify capped
    hostnames, distinct reporters, TOR, whitelist, and every available proxy/VPN
-   signal without an `Additional signals` placeholder. Copied results must use one
-   aligned field list per provider, without provider or intermediate section
-   headings; the per-IOC Copy action must match Copy formatted. Include IPv4
+   signal without an `Additional signals` placeholder. The existing **Services**
+   area must contain VirusTotal, AbuseIPDB, NVD, IP-API, IPinfo and ProxyCheck;
+   there must be no separate enrichment selector. Every result must use one
+   deduplicated, provider-agnostic field list without provider or intermediate
+   section headings; the per-IOC Copy action must match Copy formatted. CSV must
+   contain one table and XLSX one sheet using the same merged fields. Include IPv4
    and IPv6 CIDR entries and confirm they remain complete `Subnet` IOCs, select
    AbuseIPDB, show reported-address counts, and are not split into their base
    IP. Confirm that copied IOC fields are defanged by default, then disable
    **Sanitize copied intelligence** in Options and confirm they are copied in
-   active form. In the right-hand summary, provider cards must show only their
-   risk verdict/counts; contextual fields belong in the result text and the
-   capped **Quick facts** list. Include lowercase and uppercase duplicate CVEs;
+   active form. Provider-specific cards and a separate **Quick facts** list must
+   not reappear: verdict and contextual fields belong to the same shared report.
+   Include lowercase and uppercase duplicate CVEs;
    confirm they normalize to one identifier, auto-select NVD, and expose CVSS,
    CWE, affected products, references, and CISA KEV fields only when present.
 7. Test the unified IP/subnet workspace with standalone and mixed IPv4/IPv6
@@ -362,7 +365,10 @@ Run this matrix on all three browsers before a release:
    individual-IP and subnet AbuseIPDB checks, confidence filtering, per-network
    copy, copy-all, compact target-list copy, copy-flagged, and TXT export.
    AbuseIPDB results should expose the documented block metadata and expandable
-   single-IP details, including recent verbose reports when available.
+   single-IP details, including recent verbose reports when available. A
+   CIDR-only input must not render **Input IP verdicts** or a pending IP state;
+   explicit standalone IPs must render it. Additional intelligence must use the
+   same shared field cards, disclosure and copy format as Bulk Check.
    On a fresh profile without an ipapi.is key, confirm IP-API is enabled in IP &
    Subnet Intelligence but disabled in Bulk Check and absent from the floating
    result. Add an optional ipapi.is key and verify Bulk enables it by default,
