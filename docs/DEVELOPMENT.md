@@ -47,6 +47,9 @@ lock and is also used by the publication workflow.
   opened as extension tabs. The legacy extractor and abuse-check URLs mount the
   same workspace so commands and saved links remain compatible.
 - `src/utility`: IOC parsing, API clients, exports, storage, and UI helpers.
+  `ipEnrichment.ts` owns IP-API/IPinfo defaults, schema normalization and shared
+  copy/UI facts so Bulk Check, floating results and the subnet workspace remain
+  consistent.
 - `src/utility/query`: untrusted pack validation, source pinning, dialects,
   rendering, grouping, faceted filtering (`paletteFilters.ts`), starred queries
   (`favorites.ts`), language mini-guide metadata (`guides.ts`), expandable
@@ -354,6 +357,14 @@ Run this matrix on all three browsers before a release:
    copy, copy-all, compact target-list copy, copy-flagged, and TXT export.
    AbuseIPDB results should expose the documented block metadata and expandable
    single-IP details, including recent verbose reports when available.
+   On a fresh profile, confirm IP-API is enabled without a key in Options, Bulk
+   Check, the floating result and this workspace. Add an optional ipapi.is key
+   and verify the authenticated full response; invalid keys must surface the
+   provider error. Configure an IPinfo Lite token and verify country/continent
+   and ASN fields, then use a Core/Plus token where available and verify the
+   richer geolocation and privacy fields. Disabling either provider in Bulk or
+   this workspace must suppress only that provider. A failure from one provider
+   must not hide successful AbuseIPDB or enrichment data from the others.
    Confirm technical-field tooltips work with hover and keyboard focus and that
    a single member IP is omitted from detailed clipboard output. Free-mode
    AbuseIPDB block checks must skip IPv4 ranges broader than `/24` and IPv6

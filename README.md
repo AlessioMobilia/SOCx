@@ -67,6 +67,16 @@ You can install SOCx directly from your browser’s official store:
   at any time. NVD lookups work without credentials; an optional NVD API key
   can be saved to use the higher authenticated rate limit.
 
+- 🛰️ **Configurable IP enrichment**
+  IP-API enrichment is enabled by default and works anonymously without a key;
+  an optional ipapi.is key unlocks the provider's complete response and higher
+  quota. IPinfo can be enabled with a token and automatically uses Core/Plus
+  data when the plan supports it, falling back to the free Lite country/ASN
+  endpoint otherwise. Provider toggles are available in Extension Settings,
+  Bulk Check and IP & Subnet Intelligence, and the global settings also apply
+  to the floating IOC button. Provider failures are isolated and do not discard
+  successful results from the other engines.
+
 - 🪄 **Magic IOC in one tab group**
   The configured lookups open as background tabs so the page being read keeps
   the focus, and on Chrome and Edge they are collected in a tab group labelled
@@ -90,8 +100,9 @@ You can install SOCx directly from your browser’s official store:
   network address, prefix, subnet and wildcard masks, broadcast address,
   complete and usable ranges, address and host counts, host ID, legacy IPv4
   class, scope, binary/hex representations, and expanded IPv6 form. Individual
-  IPs and supported subnet blocks can be checked with AbuseIPDB from the same
-  workspace. Complete reports can be copied per network, for the full list, or
+  IPs can be enriched with IP-API and IPinfo, while supported subnet blocks and
+  individual IPs can be checked with AbuseIPDB from the same workspace.
+  Complete reports can be copied per network, for the full list, or
   only for flagged results. A compact copy action exports just the subnet and
   original-input IP lists. CIDR blocks are also recognized by Bulk Check and
   by the floating IOC button. Technical fields include accessible explanatory
