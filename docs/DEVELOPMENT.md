@@ -402,6 +402,8 @@ Run this matrix on all three browsers before a release:
    subnet details. AbuseIPDB plan, quota or request failures must appear as a
    separate UI error and must not be included in the copied intelligence text.
    The global Free/Paid AbuseIPDB selector lives beside its API key in Options.
+   Unified field lists must start directly with their first fact and must not
+   add a redundant `Unified intelligence report` heading.
 8. Open Field Notes from the popup. Chrome and Edge must open `sidePanel`;
    Firefox must open `sidebarAction`. Confirm notes persist after closing it.
 9. Open VirusTotal, AbuseIPDB and a representative mix of supported static,

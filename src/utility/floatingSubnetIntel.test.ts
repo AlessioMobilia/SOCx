@@ -29,7 +29,7 @@ describe("floating subnet intelligence", () => {
       }
     })
 
-    expect(presentation.report).toContain("Unified intelligence report")
+    expect(presentation.report).not.toContain("Unified intelligence report")
     expect(presentation.report).toContain("Reported IPs:")
     expect(presentation.report.match(/Network:/g)).toHaveLength(1)
     expect(presentation.abuseError).toBeNull()

@@ -129,7 +129,7 @@ describe("IP enrichment providers", () => {
       }
     })
 
-    expect(report).toContain("Unified intelligence report")
+    expect(report).not.toContain("Unified intelligence report")
     expect(report).toContain("Company: Example Network")
     expect(report).toMatch(/ASN:\s+AS15169, Google LLC/)
     expect(report).not.toContain("\nIP-API\n")

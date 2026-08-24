@@ -212,12 +212,9 @@ export const formatUnifiedIntelFacts = (facts: UnifiedIntelFact[]): string => {
   if (facts.length === 0) return ""
   const labels = facts.map((fact) => `${fact.label}:`)
   const width = Math.max(...labels.map((label) => label.length))
-  return [
-    "Unified intelligence report",
-    ...facts.map(
-      (fact, index) => `- ${labels[index].padEnd(width, " ")} ${fact.value}`
-    )
-  ].join("\n")
+  return facts
+    .map((fact, index) => `- ${labels[index].padEnd(width, " ")} ${fact.value}`)
+    .join("\n")
 }
 
 export const formatUnifiedIntelReport = (data: any): string =>

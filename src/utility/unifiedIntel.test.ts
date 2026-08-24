@@ -38,7 +38,7 @@ describe("unified intelligence report", () => {
       expect.objectContaining({ label: "Proxy", value: "Yes" })
     )
     const report = formatUnifiedIntelReport(data)
-    expect(report).toContain("Unified intelligence report")
+    expect(report).not.toContain("Unified intelligence report")
     expect(report).not.toContain("\nIP-API\n")
     expect(report).not.toContain("\nIPinfo\n")
   })
