@@ -77,9 +77,10 @@ You can install SOCx directly from your browser’s official store:
   providers from its existing **Services** area; the same compact controls are
   used in IP & Subnet Intelligence, while global settings also apply to the
   floating IOC button. Returned fields are deduplicated into one
-  provider-agnostic report shared by result cards, clipboard actions and the
-  single-table CSV/XLSX exports. Provider failures remain inline in that report
-  and do not discard successful results from the other engines.
+  provider-agnostic report shown through the familiar **Raw intel** and
+  **Quick facts** presentation in both analysis workspaces, clipboard actions
+  and the single-table CSV/XLSX exports. Provider failures remain inline in
+  that report and do not discard successful results from the other engines.
 
 - 💾 **Complete settings backup**
   Extension Settings can export and restore a versioned JSON backup containing

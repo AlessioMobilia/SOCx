@@ -353,9 +353,10 @@ Run this matrix on all three browsers before a release:
    AbuseIPDB, show reported-address counts, and are not split into their base
    IP. Confirm that copied IOC fields are defanged by default, then disable
    **Sanitize copied intelligence** in Options and confirm they are copied in
-   active form. Provider-specific cards and a separate **Quick facts** list must
-   not reappear: verdict and contextual fields belong to the same shared report.
-   Include lowercase and uppercase duplicate CVEs;
+   active form. Provider-specific detail cards must not reappear: the familiar
+   **Raw intel** panel contains the complete shared report and one compact
+   **Quick facts** list provides its summary without splitting fields into a
+   card grid. Include lowercase and uppercase duplicate CVEs;
    confirm they normalize to one identifier, auto-select NVD, and expose CVSS,
    CWE, affected products, references, and CISA KEV fields only when present.
 7. Test the unified IP/subnet workspace with standalone and mixed IPv4/IPv6
@@ -369,7 +370,7 @@ Run this matrix on all three browsers before a release:
    single-IP details, including recent verbose reports when available. A
    CIDR-only input must not render **Input IP verdicts** or a pending IP state;
    explicit standalone IPs must render it. Additional intelligence must use the
-   same shared field cards, disclosure and copy format as Bulk Check.
+   same shared **Raw intel**, **Quick facts** and copy presentation as Bulk Check.
    On a fresh profile without an ipapi.is key, confirm IP-API is enabled in IP &
    Subnet Intelligence but disabled in Bulk Check and absent from the floating
    result. Add an optional ipapi.is key and verify Bulk enables it by default,
