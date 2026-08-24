@@ -352,6 +352,12 @@ export const buildAbuseIntel = (
     score >= 60 ? "danger" : score >= 20 || reports > 0 ? "warning" : "success"
   const overview: IntelField[] = [
     { label: "IP", value: clean(data.ipAddress) },
+    { label: "IP version", value: clean(data.ipVersion) },
+    {
+      label: "Public address",
+      value:
+        data.isPublic === true ? "Yes" : data.isPublic === false ? "No" : ""
+    },
     { label: "Abuse score", value: `${score}%`, tone: scoreTone },
     {
       label: "Reports",
@@ -365,10 +371,44 @@ export const buildAbuseIntel = (
   const network: IntelField[] = [
     { label: "ISP", value: clean(data.isp) },
     { label: "Usage", value: clean(data.usageType) },
-    { label: "Country", value: clean(data.countryCode) },
+    {
+      label: "Country",
+      value:
+        clean(data.countryName) && clean(data.countryCode)
+          ? `${clean(data.countryName)} (${clean(data.countryCode)})`
+          : clean(data.countryName) || clean(data.countryCode)
+    },
     { label: "Domain", value: clean(data.domain) },
     { label: "Hostnames", value: formatCappedValues(data.hostnames, 3) }
   ].filter((field) => field.value)
+
+  const recentReports: IntelField[] = (
+    Array.isArray(data.reports) ? data.reports : []
+  )
+    .slice(0, 5)
+    .map((report: any, index: number) => {
+      const reportedAt = clean(report?.reportedAt)
+      const categories = Array.isArray(report?.categories)
+        ? report.categories
+            .filter((value: unknown) => value !== null)
+            .join(", ")
+        : ""
+      const reporterCountry =
+        clean(report?.reporterCountryName) || clean(report?.reporterCountryCode)
+      const details = [
+        clean(report?.comment),
+        categories ? `Categories: ${categories}` : "",
+        reporterCountry ? `Reporter country: ${reporterCountry}` : "",
+        clean(report?.reporterId)
+          ? `Reporter ID: ${clean(report.reporterId)}`
+          : ""
+      ].filter(Boolean)
+      return {
+        label: `Recent report ${index + 1}${reportedAt ? ` (${reportedAt})` : ""}`,
+        value: details.join(" · ")
+      }
+    })
+    .filter((field: IntelField) => field.value)
 
   const signalCandidates: Array<IntelField | null> = [
     data.isTor === true
@@ -408,7 +448,8 @@ export const buildAbuseIntel = (
     sections: [
       { title: "Overview", fields: overview },
       { title: "Network", fields: network },
-      { title: "Signals", fields: signals }
+      { title: "Signals", fields: signals },
+      { title: "Report history", fields: recentReports }
     ].filter((section) => section.fields.length > 0)
   }
 }

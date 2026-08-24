@@ -355,13 +355,16 @@ export const formatIPNetworkInfo = (
   const lines = [
     `## ${info.cidr}`,
     `IP version: IPv${info.version}`,
-    `Input IP: ${info.inputAddress}`,
     `Scope: ${info.scope}`,
     `Class: ${info.ipClass}`,
     `Network: ${info.networkAddress}`,
     `Prefix: /${info.prefix}`,
     `Subnet mask: ${info.subnetMask}`
   ]
+
+  if (memberAddresses.length === 0) {
+    lines.splice(2, 0, `Input IP: ${info.inputAddress}`)
+  }
 
   if (info.wildcardMask) lines.push(`Wildcard mask: ${info.wildcardMask}`)
   if (info.broadcastAddress) lines.push(`Broadcast: ${info.broadcastAddress}`)
@@ -380,11 +383,29 @@ export const formatIPNetworkInfo = (
     lines.push(`Expanded address: ${info.expandedAddress}`)
   if (info.binaryAddress) lines.push(`Binary address: ${info.binaryAddress}`)
   if (info.binaryMask) lines.push(`Binary mask: ${info.binaryMask}`)
-  if (memberAddresses.length > 0) {
+  if (memberAddresses.length > 1) {
     lines.push(
       `Input members (${memberAddresses.length}): ${memberAddresses.join(", ")}`
     )
   }
 
   return lines.join("\n")
+}
+
+export const formatNetworkTargetList = (
+  subnets: string[],
+  inputAddresses: string[]
+): string => {
+  const uniqueSubnets = Array.from(new Set(subnets.filter(Boolean)))
+  const uniqueAddresses = Array.from(new Set(inputAddresses.filter(Boolean)))
+  const sections: string[] = []
+
+  if (uniqueSubnets.length > 0) {
+    sections.push(`== Subnets ==\n${uniqueSubnets.join("\n")}`)
+  }
+  if (uniqueAddresses.length > 0) {
+    sections.push(`== Input IPs ==\n${uniqueAddresses.join("\n")}`)
+  }
+
+  return sections.join("\n\n")
 }

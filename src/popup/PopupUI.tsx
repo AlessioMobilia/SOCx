@@ -53,7 +53,7 @@ const PopupUI: React.FC<PopupUIProps> = ({
     },
     {
       label: "IP & subnet intelligence",
-      helper: "Calculate & check AbuseIPDB",
+      helper: "Calculate & check",
       icon: GlobeAltIcon,
       action: onSubnetExtractorClick
     },

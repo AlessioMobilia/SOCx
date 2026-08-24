@@ -2,6 +2,7 @@ import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
   ClipboardDocumentListIcon,
+  InformationCircleIcon,
   PlayCircleIcon,
   ShieldExclamationIcon,
   TrashIcon
@@ -19,10 +20,15 @@ import {
   extractNetworkTargets,
   formatBigInt,
   formatIPNetworkInfo,
+  formatNetworkTargetList,
   type IPNetworkInfo
 } from "../utility/ipCalculator"
 import { ensureIsDarkMode, persistIsDarkMode } from "../utility/theme"
-import { formatAbuseIPDBData, formatSubnetAbuseData } from "../utility/utils"
+import {
+  filterAbuseReportedAddresses,
+  formatAbuseIPDBData,
+  formatSubnetAbuseData
+} from "../utility/utils"
 
 type NetworkGroup = {
   info: IPNetworkInfo
@@ -32,6 +38,7 @@ type NetworkGroup = {
 
 type AbusePayload = {
   data?: any
+  ipDetails?: any
   error?: string
   isPrivate?: boolean
   skipped?: boolean
@@ -70,6 +77,133 @@ const readAbuseCounter = async (): Promise<number> => {
 const getIpData = (payload: AbusePayload | undefined) => payload?.data?.data
 const getSubnetData = (payload: AbusePayload | undefined) => payload?.data?.data
 
+const getSubnetReportedAddresses = (
+  payload: AbusePayload | undefined,
+  confidenceMinimum: number
+): any[] =>
+  filterAbuseReportedAddresses(
+    getSubnetData(payload)?.reportedAddress,
+    confidenceMinimum
+  )
+
+const formatAbuseDateTime = (value: unknown): string => {
+  if (!value) return ""
+  const date = new Date(String(value))
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
+}
+
+const formatAbuseHostnames = (value: unknown): string =>
+  Array.isArray(value) ? value.filter(Boolean).join(", ") : ""
+
+const AbuseFact = ({
+  label,
+  value
+}: {
+  label: string
+  value: React.ReactNode
+}) => {
+  if (value === null || value === undefined || value === "") return null
+  return (
+    <div className="min-w-0 rounded-lg bg-white/70 px-2 py-1.5 dark:bg-socx-night-soft/60">
+      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-socx-muted dark:text-socx-muted-dark">
+        {label}
+      </p>
+      <p className="mt-0.5 break-words text-[11px] font-medium">{value}</p>
+    </div>
+  )
+}
+
+const AbuseDetails = ({ data }: { data: any }) => {
+  if (!data) return null
+  const reports = Array.isArray(data.reports) ? data.reports.slice(0, 5) : []
+  const country =
+    data.countryName && data.countryCode
+      ? `${data.countryName} (${data.countryCode})`
+      : data.countryName || data.countryCode
+  return (
+    <div className="mt-2 border-t border-socx-border-light pt-2 dark:border-socx-border-dark">
+      <div className="grid gap-1.5 sm:grid-cols-2">
+        <AbuseFact
+          label="Abuse score"
+          value={`${Number(data.abuseConfidenceScore) || 0}%`}
+        />
+        <AbuseFact label="Reports" value={data.totalReports ?? 0} />
+        <AbuseFact label="Distinct reporters" value={data.numDistinctUsers} />
+        <AbuseFact
+          label="Last report"
+          value={formatAbuseDateTime(data.lastReportedAt)}
+        />
+        <AbuseFact label="Country" value={country} />
+        <AbuseFact label="ISP" value={data.isp} />
+        <AbuseFact label="Usage" value={data.usageType} />
+        <AbuseFact label="Domain" value={data.domain} />
+        <AbuseFact
+          label="Hostnames"
+          value={formatAbuseHostnames(data.hostnames)}
+        />
+        <AbuseFact label="IP version" value={data.ipVersion} />
+        <AbuseFact
+          label="Public address"
+          value={
+            data.isPublic === true ? "Yes" : data.isPublic === false ? "No" : ""
+          }
+        />
+        <AbuseFact
+          label="Whitelisted"
+          value={
+            data.isWhitelisted === true
+              ? "Yes"
+              : data.isWhitelisted === false
+                ? "No"
+                : "Not evaluated"
+          }
+        />
+        <AbuseFact
+          label="TOR"
+          value={
+            data.isTor === true
+              ? "Detected"
+              : data.isTor === false
+                ? "Not detected"
+                : ""
+          }
+        />
+      </div>
+      {reports.length > 0 && (
+        <details className="mt-2 rounded-lg border border-dashed border-socx-border-light px-2 py-1.5 dark:border-socx-border-dark">
+          <summary className="cursor-pointer text-[11px] font-semibold">
+            Recent reports ({Math.min(reports.length, 5)})
+          </summary>
+          <div className="mt-2 space-y-1.5">
+            {reports.map((report: any, index: number) => (
+              <div
+                key={`${report.reportedAt ?? "report"}-${index}`}
+                className="rounded-lg bg-socx-cloud-soft/70 px-2 py-1.5 dark:bg-socx-panel/70">
+                <p className="font-semibold">
+                  {formatAbuseDateTime(report.reportedAt) ||
+                    `Report ${index + 1}`}
+                </p>
+                {report.comment && (
+                  <p className="mt-0.5 break-words">{report.comment}</p>
+                )}
+                <p className="mt-0.5 text-[10px] text-socx-muted dark:text-socx-muted-dark">
+                  {Array.isArray(report.categories) &&
+                  report.categories.length > 0
+                    ? `Categories: ${report.categories.join(", ")}`
+                    : "Categories unavailable"}
+                  {report.reporterCountryName || report.reporterCountryCode
+                    ? ` • Reporter: ${report.reporterCountryName || report.reporterCountryCode}`
+                    : ""}
+                </p>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+    </div>
+  )
+}
+
 const isIpFlagged = (
   payload: AbusePayload | undefined,
   confidenceMinimum: number
@@ -83,21 +217,24 @@ const isIpFlagged = (
     : score > 0 || reports > 0
 }
 
-const isSubnetFlagged = (payload: AbusePayload | undefined): boolean =>
-  Array.isArray(getSubnetData(payload)?.reportedAddress) &&
-  getSubnetData(payload).reportedAddress.length > 0
+const isSubnetFlagged = (
+  payload: AbusePayload | undefined,
+  confidenceMinimum: number
+): boolean => getSubnetReportedAddresses(payload, confidenceMinimum).length > 0
 
 const subnetStatus = (
   payload: AbusePayload | undefined,
-  isLoading: boolean
+  isLoading: boolean,
+  confidenceMinimum: number
 ) => {
   if (payload?.error) {
     return payload.skipped
       ? { label: "Not checked", tone: "neutral" }
       : { label: "Error", tone: "error" }
   }
-  const count = getSubnetData(payload)?.reportedAddress?.length
-  if (typeof count === "number") {
+  const data = getSubnetData(payload)
+  if (data && Array.isArray(data.reportedAddress)) {
+    const count = getSubnetReportedAddresses(payload, confidenceMinimum).length
     return count > 0
       ? {
           label: `${count} reported IP${count === 1 ? "" : "s"}`,
@@ -117,16 +254,32 @@ const STATUS_TONE: Record<string, string> = {
 }
 
 const InfoField = ({
+  help,
   label,
   value
 }: {
+  help: string
   label: string
   value: React.ReactNode
 }) => (
-  <div className="min-w-0 rounded-xl border border-dashed border-socx-border-light px-3 py-2 dark:border-socx-border-dark">
-    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-socx-muted dark:text-socx-muted-dark">
-      {label}
-    </p>
+  <div className="relative min-w-0 rounded-xl border border-dashed border-socx-border-light px-3 py-2 dark:border-socx-border-dark">
+    <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-socx-muted dark:text-socx-muted-dark">
+      <span>{label}</span>
+      <span className="group relative normal-case tracking-normal">
+        <button
+          type="button"
+          title={help}
+          aria-label={`About ${label}: ${help}`}
+          className="flex rounded-full text-socx-muted transition hover:text-socx-accent focus-visible:outline-none focus-visible:text-socx-accent">
+          <InformationCircleIcon className="h-3.5 w-3.5" />
+        </button>
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute left-0 top-full z-30 mt-1 hidden w-56 rounded-lg border border-socx-border-light bg-white px-3 py-2 text-[11px] font-normal leading-4 normal-case tracking-normal text-socx-ink shadow-lg group-hover:block group-focus-within:block dark:border-socx-border-dark dark:bg-socx-night-soft dark:text-white">
+          {help}
+        </span>
+      </span>
+    </div>
     <p className="mt-1 break-all font-mono text-xs font-semibold">{value}</p>
   </div>
 )
@@ -196,9 +349,14 @@ const SubnetToolkit = () => {
     [targets]
   )
 
+  const inputAddresses = useMemo(
+    () => Array.from(new Set(targets.map((target) => target.address))),
+    [targets]
+  )
+
   const groupIsFlagged = useCallback(
     (group: NetworkGroup) =>
-      isSubnetFlagged(subnetResults[group.info.cidr]) ||
+      isSubnetFlagged(subnetResults[group.info.cidr], confidenceMinimum) ||
       group.members.some((ip) => isIpFlagged(ipResults[ip], confidenceMinimum)),
     [confidenceMinimum, ipResults, subnetResults]
   )
@@ -390,7 +548,6 @@ const SubnetToolkit = () => {
           subnets: string[]
           ips: string[]
           maxAgeInDays: number
-          confidenceMinimum?: number
           allowLargerSubnets?: boolean
         },
         AbuseResponse
@@ -402,8 +559,6 @@ const SubnetToolkit = () => {
             : [],
           ips: checkIndividualIps ? individualIps : [],
           maxAgeInDays: LOOKBACK_DAYS,
-          confidenceMinimum:
-            confidenceMinimum > 0 ? confidenceMinimum : undefined,
           allowLargerSubnets: hasPaidAbusePlan
         }
       })
@@ -450,12 +605,21 @@ const SubnetToolkit = () => {
   const formatGroup = (group: NetworkGroup, flaggedOnly = false): string => {
     const sections = [formatIPNetworkInfo(group.info, group.members)]
     const subnetPayload = subnetResults[group.info.cidr]
-    if (!flaggedOnly || isSubnetFlagged(subnetPayload)) {
+    if (!flaggedOnly || isSubnetFlagged(subnetPayload, confidenceMinimum)) {
       if (subnetPayload?.error) {
         sections.push(`AbuseIPDB subnet status: ${subnetPayload.error}`)
       } else {
-        const formatted = formatSubnetAbuseData(subnetPayload?.data)
+        const formatted = formatSubnetAbuseData(
+          subnetPayload?.data,
+          confidenceMinimum
+        )
         if (formatted) sections.push(formatted)
+        const representative = formatAbuseIPDBData(subnetPayload?.ipDetails)
+        if (representative) {
+          sections.push(
+            `Representative IP details\n${representative.replace(/^AbuseIPDB\r?\n/, "")}`
+          )
+        }
       }
     }
     for (const ip of group.members) {
@@ -482,6 +646,21 @@ const SubnetToolkit = () => {
     await writeIntelClipboardText(report, {
       successMessage: `✔️ ${flaggedOnly ? "Flagged" : "Subnet"} report copied`,
       errorMessage: "❌ Unable to copy the report"
+    })
+  }
+
+  const copyTargets = async () => {
+    const payload = formatNetworkTargetList(
+      groups.map((group) => group.info.cidr),
+      inputAddresses
+    )
+    if (!payload) {
+      setMessage("No subnet or input IP targets to copy.")
+      return
+    }
+    await writeIntelClipboardText(payload, {
+      successMessage: "✔️ Subnets and input IPs copied",
+      errorMessage: "❌ Unable to copy the target lists"
     })
   }
 
@@ -689,6 +868,11 @@ const SubnetToolkit = () => {
                   }
                   className="mt-1 w-full rounded-xl border border-socx-border-light bg-white px-3 py-2 text-sm text-socx-ink outline-none focus:border-socx-accent dark:border-socx-border-dark dark:bg-socx-panel/60 dark:text-white"
                 />
+                <span className="mt-1 block normal-case tracking-normal text-socx-muted dark:text-socx-muted-dark">
+                  0 includes any reported activity. A higher value keeps only
+                  IPs whose AbuseIPDB confidence score reaches the threshold; it
+                  filters subnet results and individual-IP verdicts.
+                </span>
               </label>
             </div>
             <button
@@ -726,6 +910,14 @@ const SubnetToolkit = () => {
                 className="inline-flex items-center justify-center gap-2 rounded-full border border-socx-border-light px-4 py-2 text-sm font-semibold transition hover:border-socx-accent hover:text-socx-accent disabled:opacity-40 dark:border-socx-border-dark">
                 <ClipboardDocumentListIcon className="h-4 w-4" />
                 Copy all
+              </button>
+              <button
+                type="button"
+                onClick={copyTargets}
+                disabled={groups.length === 0}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-socx-border-light px-4 py-2 text-sm font-semibold transition hover:border-socx-accent hover:text-socx-accent disabled:opacity-40 dark:border-socx-border-dark">
+                <ClipboardDocumentListIcon className="h-4 w-4" />
+                Copy targets
               </button>
               <button
                 type="button"
@@ -826,7 +1018,16 @@ const SubnetToolkit = () => {
             <div className="grid gap-4 xl:grid-cols-2">
               {visibleGroups.map((group) => {
                 const { info } = group
-                const status = subnetStatus(subnetResults[info.cidr], isLoading)
+                const subnetPayload = subnetResults[info.cidr]
+                const reportedAddresses = getSubnetReportedAddresses(
+                  subnetPayload,
+                  confidenceMinimum
+                )
+                const status = subnetStatus(
+                  subnetPayload,
+                  isLoading,
+                  confidenceMinimum
+                )
                 const flaggedMembers = group.members.filter((ip) =>
                   isIpFlagged(ipResults[ip], confidenceMinimum)
                 )
@@ -863,33 +1064,52 @@ const SubnetToolkit = () => {
                     </div>
                     <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       <InfoField
+                        help="The original address or addresses supplied by the user that were grouped into this subnet."
                         label="Input IP"
                         value={group.members.join(", ")}
                       />
-                      <InfoField label="Class" value={info.ipClass} />
                       <InfoField
+                        help="Legacy IPv4 class based on the first octet. Modern routing uses CIDR; IPv6 has no address classes."
+                        label="Class"
+                        value={info.ipClass}
+                      />
+                      <InfoField
+                        help="The prefix is the number of network bits. Host bits are the remaining bits available for addresses inside the subnet."
                         label="Prefix / host bits"
                         value={`/${info.prefix} / ${info.hostBits}`}
                       />
-                      <InfoField label="Host ID" value={info.hostIdentifier} />
-                      <InfoField label="Subnet mask" value={info.subnetMask} />
                       <InfoField
+                        help="The portion of the input address contained in the host bits after the network prefix is removed."
+                        label="Host ID"
+                        value={info.hostIdentifier}
+                      />
+                      <InfoField
+                        help="A bit mask whose network bits are 1 and host bits are 0. IPv4 is shown in dotted decimal; IPv6 in expanded hexadecimal."
+                        label="Subnet mask"
+                        value={info.subnetMask}
+                      />
+                      <InfoField
+                        help="The inverse of the IPv4 subnet mask. It is commonly used in ACLs to identify which address bits may vary."
                         label="Wildcard mask"
                         value={info.wildcardMask ?? "N/A (IPv6)"}
                       />
                       <InfoField
+                        help="The final IPv4 address in the subnet, used to reach every host on the local network. IPv6 does not use broadcast addresses."
                         label="Broadcast"
                         value={info.broadcastAddress ?? "N/A (IPv6)"}
                       />
                       <InfoField
+                        help="Every address contained in the subnet, from the network address through the final address."
                         label="Full range"
                         value={`${info.firstAddress} – ${info.lastAddress}`}
                       />
                       <InfoField
+                        help="Addresses available to endpoints. Traditional IPv4 subnets exclude network and broadcast; /31, /32 and IPv6 follow their specific rules."
                         label="Usable range"
                         value={`${info.firstUsableAddress} – ${info.lastUsableAddress}`}
                       />
                       <InfoField
+                        help="Total addresses in the subnet followed by addresses usable as hosts. Large IPv6 values are shown without rounding."
                         label="Total / usable"
                         value={`${formatBigInt(info.totalAddresses)} / ${formatBigInt(info.usableAddresses)}`}
                       />
@@ -909,19 +1129,96 @@ const SubnetToolkit = () => {
                           <p className="mt-2 text-xs text-socx-muted dark:text-socx-muted-dark">
                             {subnetResults[info.cidr].error}
                           </p>
-                        ) : getSubnetData(subnetResults[info.cidr])
-                            ?.reportedAddress?.length > 0 ? (
-                          <div className="socx-scroll mt-2 max-h-32 space-y-1 overflow-y-auto text-xs">
-                            {getSubnetData(
-                              subnetResults[info.cidr]
-                            ).reportedAddress.map((entry: any) => (
-                              <p
-                                key={entry.ipAddress}
-                                className="rounded-lg bg-amber-500/10 px-2 py-1 font-mono">
-                                {entry.ipAddress} • {entry.numReports ?? "?"}{" "}
-                                reports
+                        ) : getSubnetData(subnetResults[info.cidr]) ? (
+                          <div className="mt-2 text-xs">
+                            <div className="grid gap-1.5 sm:grid-cols-2">
+                              <AbuseFact
+                                label="Network"
+                                value={
+                                  getSubnetData(subnetResults[info.cidr])
+                                    .networkAddress
+                                }
+                              />
+                              <AbuseFact
+                                label="Netmask"
+                                value={
+                                  getSubnetData(subnetResults[info.cidr])
+                                    .netmask
+                                }
+                              />
+                              <AbuseFact
+                                label="Minimum address"
+                                value={
+                                  getSubnetData(subnetResults[info.cidr])
+                                    .minAddress
+                                }
+                              />
+                              <AbuseFact
+                                label="Maximum address"
+                                value={
+                                  getSubnetData(subnetResults[info.cidr])
+                                    .maxAddress
+                                }
+                              />
+                              <AbuseFact
+                                label="Possible hosts"
+                                value={
+                                  getSubnetData(subnetResults[info.cidr])
+                                    .numPossibleHosts
+                                }
+                              />
+                              <AbuseFact
+                                label="Address space"
+                                value={
+                                  getSubnetData(subnetResults[info.cidr])
+                                    .addressSpaceDesc
+                                }
+                              />
+                            </div>
+                            {reportedAddresses.length > 0 ? (
+                              <div className="socx-scroll mt-2 max-h-48 space-y-1.5 overflow-y-auto">
+                                {reportedAddresses.map((entry: any) => (
+                                  <div
+                                    key={entry.ipAddress}
+                                    className="rounded-lg bg-amber-500/10 px-2 py-1.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-1">
+                                      <span className="break-all font-mono font-semibold">
+                                        {entry.ipAddress}
+                                      </span>
+                                      <span className="font-semibold">
+                                        {entry.abuseConfidenceScore ?? 0}% score
+                                      </span>
+                                    </div>
+                                    <p className="mt-0.5 text-[10px] text-socx-muted dark:text-socx-muted-dark">
+                                      {entry.numReports ??
+                                        entry.totalReports ??
+                                        "?"}{" "}
+                                      reports
+                                      {entry.mostRecentReport
+                                        ? ` • Last: ${formatAbuseDateTime(entry.mostRecentReport)}`
+                                        : ""}
+                                      {entry.countryCode
+                                        ? ` • ${entry.countryCode}`
+                                        : ""}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="mt-2 text-xs text-socx-muted dark:text-socx-muted-dark">
+                                No reported addresses in this block.
                               </p>
-                            ))}
+                            )}
+                            {subnetResults[info.cidr]?.ipDetails?.data && (
+                              <details className="mt-2 rounded-lg border border-dashed border-socx-border-light px-2 py-1.5 dark:border-socx-border-dark">
+                                <summary className="cursor-pointer text-[11px] font-semibold">
+                                  Representative IP details
+                                </summary>
+                                <AbuseDetails
+                                  data={subnetResults[info.cidr].ipDetails.data}
+                                />
+                              </details>
+                            )}
                           </div>
                         ) : (
                           <p className="mt-2 text-xs text-socx-muted dark:text-socx-muted-dark">
@@ -968,6 +1265,14 @@ const SubnetToolkit = () => {
                                     {payload.error}
                                   </p>
                                 )}
+                                {data && (
+                                  <details className="mt-1">
+                                    <summary className="cursor-pointer text-[11px] font-semibold text-socx-muted hover:text-socx-accent dark:text-socx-muted-dark">
+                                      Show AbuseIPDB details
+                                    </summary>
+                                    <AbuseDetails data={data} />
+                                  </details>
+                                )}
                               </div>
                             )
                           })}
@@ -989,23 +1294,27 @@ const SubnetToolkit = () => {
                       </summary>
                       <div className="mt-3 grid gap-2">
                         <InfoField
+                          help="The numeric input address represented as one hexadecimal integer."
                           label="Hex address"
                           value={info.hexadecimalAddress}
                         />
                         {info.expandedAddress && (
                           <InfoField
+                            help="The canonical IPv6 address with all eight groups shown and each group padded to four hexadecimal digits."
                             label="Expanded IPv6"
                             value={info.expandedAddress}
                           />
                         )}
                         {info.binaryAddress && (
                           <InfoField
+                            help="The IPv4 input address represented as 32 bits, grouped by octet."
                             label="Binary IP"
                             value={info.binaryAddress}
                           />
                         )}
                         {info.binaryMask && (
                           <InfoField
+                            help="The IPv4 subnet mask represented as 32 bits, where 1 marks network bits and 0 marks host bits."
                             label="Binary mask"
                             value={info.binaryMask}
                           />

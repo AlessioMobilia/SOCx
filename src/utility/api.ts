@@ -173,13 +173,15 @@ export const checkAbuseIPDB = async (ioc: string): Promise<any> => {
     throw new Error("AbuseIPDB API key not found.")
   }
 
-  const url = `https://api.abuseipdb.com/api/v2/check?ipAddress=${encodeURIComponent(ioc)}`
-  return fetchAPIAbuse(url, apiKey, `ip:${ioc}`)
+  const url = new URL("https://api.abuseipdb.com/api/v2/check")
+  url.searchParams.set("ipAddress", ioc)
+  url.searchParams.set("maxAgeInDays", "30")
+  url.searchParams.set("verbose", "")
+  return fetchAPIAbuse(url.toString(), apiKey, `ip:${ioc}:30:verbose`)
 }
 
 type AbuseSubnetOptions = {
   maxAgeInDays?: number
-  confidenceMinimum?: number
 }
 
 export const checkAbuseIPDBSubnet = async (
@@ -196,14 +198,10 @@ export const checkAbuseIPDBSubnet = async (
   if (typeof options.maxAgeInDays === "number") {
     url.searchParams.set("maxAgeInDays", String(options.maxAgeInDays))
   }
-  if (typeof options.confidenceMinimum === "number") {
-    url.searchParams.set("confidenceMinimum", String(options.confidenceMinimum))
-  }
-
   return fetchAPIAbuse(
     url.toString(),
     apiKey,
-    `subnet:${subnet}:${options.maxAgeInDays ?? "default"}:${options.confidenceMinimum ?? "default"}`
+    `subnet:${subnet}:${options.maxAgeInDays ?? "default"}`
   )
 }
 

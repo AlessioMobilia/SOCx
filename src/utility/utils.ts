@@ -1083,25 +1083,57 @@ export const formatIOCClipboardEntry = (ioc: string, data: any): string => {
   return content && content !== "-" ? `## ${ioc}\n${content}\n---\n\n` : ""
 }
 
-export const formatSubnetAbuseData = (abuseData: any): string => {
+export const filterAbuseReportedAddresses = (
+  reportedAddresses: unknown,
+  confidenceMinimum = 0
+): any[] => {
+  if (!Array.isArray(reportedAddresses)) return []
+  return reportedAddresses.filter((entry: any) => {
+    const score = Number(entry?.abuseConfidenceScore) || 0
+    const reports = Number(entry?.numReports ?? entry?.totalReports) || 0
+    return confidenceMinimum > 0
+      ? score >= confidenceMinimum
+      : score > 0 || reports > 0
+  })
+}
+
+export const formatSubnetAbuseData = (
+  abuseData: any,
+  confidenceMinimum = 0
+): string => {
   const data = abuseData?.data
   if (!data || !Array.isArray(data.reportedAddress)) return ""
 
-  const reported = data.reportedAddress
+  const reported = filterAbuseReportedAddresses(
+    data.reportedAddress,
+    confidenceMinimum
+  )
   const lines = [
     "AbuseIPDB",
     `Network: ${data.networkAddress ?? "N/A"}`,
-    `Range: ${data.minAddress ?? "N/A"} - ${data.maxAddress ?? "N/A"}`,
-    `Reported IPs: ${reported.length}`
+    `Netmask: ${data.netmask ?? "N/A"}`,
+    `Minimum address: ${data.minAddress ?? "N/A"}`,
+    `Maximum address: ${data.maxAddress ?? "N/A"}`,
+    `Possible hosts: ${data.numPossibleHosts ?? "N/A"}`,
+    `Address space: ${data.addressSpaceDesc ?? "N/A"}`,
+    `Reported IPs meeting threshold: ${reported.length}`
   ]
 
   for (const entry of reported) {
-    lines.push(
-      "",
+    const details = [
       `IP: ${entry?.ipAddress ?? "N/A"}`,
       `Reports: ${entry?.numReports ?? entry?.totalReports ?? "N/A"}`,
-      `Most Recent Report: ${entry?.mostRecentReport ?? "N/A"}`
-    )
+      `Abuse score: ${entry?.abuseConfidenceScore ?? "N/A"}%`,
+      `Most recent report: ${entry?.mostRecentReport ?? "N/A"}`,
+      entry?.countryCode ? `Country: ${entry.countryCode}` : "",
+      entry?.isp ? `ISP: ${entry.isp}` : "",
+      entry?.usageType ? `Usage: ${entry.usageType}` : "",
+      entry?.domain ? `Domain: ${entry.domain}` : "",
+      Array.isArray(entry?.hostnames) && entry.hostnames.length > 0
+        ? `Hostnames: ${entry.hostnames.join(", ")}`
+        : ""
+    ].filter(Boolean)
+    lines.push("", ...details)
   }
 
   return lines.join("\n")

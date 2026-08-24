@@ -3,9 +3,15 @@ import { describe, expect, it } from "vitest"
 import {
   calculateIPNetwork,
   extractNetworkTargets,
-  formatIPNetworkInfo
+  formatIPNetworkInfo,
+  formatNetworkTargetList
 } from "./ipCalculator"
-import { extractIOCs, identifyIOC } from "./utils"
+import {
+  extractIOCs,
+  filterAbuseReportedAddresses,
+  formatSubnetAbuseData,
+  identifyIOC
+} from "./utils"
 
 describe("IP and subnet calculator", () => {
   it("calculates a conventional IPv4 subnet without signed integer errors", () => {
@@ -95,7 +101,63 @@ describe("IP and subnet calculator", () => {
     expect(report).toContain("Network: 8.8.8.0")
     expect(report).toContain("Broadcast: 8.8.8.255")
     expect(report).toContain("Usable hosts: 254")
-    expect(report).toContain("Input members (1): 8.8.8.8")
+    expect(report).not.toContain("Input IP:")
+    expect(report).not.toContain("Input members")
+  })
+
+  it("includes member IPs only when a detailed subnet report has several", () => {
+    const info = calculateIPNetwork("8.8.8.8", 24)!
+    const report = formatIPNetworkInfo(info, ["8.8.8.8", "8.8.8.9"])
+
+    expect(report).toContain("Input members (2): 8.8.8.8, 8.8.8.9")
+  })
+
+  it("formats compact subnet and original IP lists without details", () => {
+    expect(
+      formatNetworkTargetList(
+        ["8.8.8.0/24", "8.8.8.0/24", "2001:db8::/64"],
+        ["8.8.8.8", "8.8.8.8", "2001:db8::1"]
+      )
+    ).toBe(
+      "== Subnets ==\n8.8.8.0/24\n2001:db8::/64\n\n== Input IPs ==\n8.8.8.8\n2001:db8::1"
+    )
+  })
+
+  it("formats all documented AbuseIPDB check-block details", () => {
+    const report = formatSubnetAbuseData({
+      data: {
+        networkAddress: "8.8.8.0",
+        netmask: "255.255.255.0",
+        minAddress: "8.8.8.1",
+        maxAddress: "8.8.8.254",
+        numPossibleHosts: 254,
+        addressSpaceDesc: "Public",
+        reportedAddress: [
+          {
+            ipAddress: "8.8.8.8",
+            numReports: 3,
+            abuseConfidenceScore: 12,
+            mostRecentReport: "2026-08-24T10:00:00Z",
+            countryCode: "US"
+          }
+        ]
+      }
+    })
+
+    expect(report).toContain("Netmask: 255.255.255.0")
+    expect(report).toContain("Possible hosts: 254")
+    expect(report).toContain("Address space: Public")
+    expect(report).toContain("Abuse score: 12%")
+    expect(report).toContain("Country: US")
+    expect(
+      filterAbuseReportedAddresses(
+        [
+          { abuseConfidenceScore: 12, numReports: 3 },
+          { abuseConfidenceScore: 80, numReports: 1 }
+        ],
+        50
+      )
+    ).toHaveLength(1)
   })
 })
 

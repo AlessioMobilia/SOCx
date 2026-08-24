@@ -45,6 +45,21 @@ describe("clipboard intelligence sanitization", () => {
     expect(sanitized).toContain("Signature signer: Example S.p.A.")
   })
 
+  it("defangs subnet boundaries and indicators inside AbuseIPDB report comments", () => {
+    const text = [
+      "Minimum address: 198.51.100.1",
+      "Maximum address: 198.51.100.254",
+      "- Recent report 1 (2026-08-24T10:00:00Z): Scan from bad.example at https://bad.example/a"
+    ].join("\n")
+
+    const sanitized = sanitizeIntelClipboardText(text)
+
+    expect(sanitized).toContain("Minimum address: 198[.]51[.]100[.]1")
+    expect(sanitized).toContain("Maximum address: 198[.]51[.]100[.]254")
+    expect(sanitized).toContain("bad[.]example")
+    expect(sanitized).toContain("hxxps://bad[.]example/a")
+  })
+
   it("restores pre-defanged indicator fields when sanitization is disabled", () => {
     const text = [
       "- IOC (defanged): hxxps://malicious[.]example/path",
@@ -91,6 +106,8 @@ describe("clipboard intelligence sanitization", () => {
     expect(sanitized).toContain("CVE-2021-44228")
     expect(sanitized).toContain("malicious[.]example at 203[.]0[.]113[.]8")
     expect(sanitized).toContain("hxxps://vendor[.]example/security[.]patch")
-    expect(sanitized).toContain("hxxps://nvd[.]nist[.]gov/vuln/detail/CVE-2021-44228")
+    expect(sanitized).toContain(
+      "hxxps://nvd[.]nist[.]gov/vuln/detail/CVE-2021-44228"
+    )
   })
 })

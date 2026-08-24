@@ -17,7 +17,6 @@ type RequestBody = {
   subnets: string[]
   ips?: string[]
   maxAgeInDays?: number
-  confidenceMinimum?: number
   allowLargerSubnets?: boolean
 }
 
@@ -48,13 +47,7 @@ const handler: PlasmoMessaging.MessageHandler<
   ResponseBody
 > = async (req, res) => {
   try {
-    const {
-      subnets,
-      ips,
-      maxAgeInDays,
-      confidenceMinimum,
-      allowLargerSubnets
-    } = req.body ?? {}
+    const { subnets, ips, maxAgeInDays, allowLargerSubnets } = req.body ?? {}
     const incomingSubnets = Array.isArray(subnets) ? uniqueStrings(subnets) : []
     const extractedIps = Array.isArray(ips)
       ? extractIPAddresses(ips.join("\n"))
@@ -85,11 +78,6 @@ const handler: PlasmoMessaging.MessageHandler<
       typeof maxAgeInDays === "number"
         ? Math.min(Math.max(Math.round(maxAgeInDays), 1), 365)
         : undefined
-    const sanitizedConfidence =
-      typeof confidenceMinimum === "number"
-        ? Math.min(Math.max(Math.round(confidenceMinimum), 0), 100)
-        : undefined
-
     const normalizedEntries: NormalizedSubnet[] = incomingSubnets
       .map((value) =>
         typeof value === "string" ? normalizeSubnet(value) : null
@@ -149,8 +137,7 @@ const handler: PlasmoMessaging.MessageHandler<
 
       try {
         const data = await checkAbuseIPDBSubnet(entry.subnet, {
-          maxAgeInDays: sanitizedMaxAge,
-          confidenceMinimum: sanitizedConfidence
+          maxAgeInDays: sanitizedMaxAge
         })
         const reported = Array.isArray(data?.data?.reportedAddress)
           ? data.data.reportedAddress.length

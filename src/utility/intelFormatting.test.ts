@@ -150,11 +150,24 @@ describe("compact intelligence formatting", () => {
         abuseConfidenceScore: 92,
         totalReports: 184,
         numDistinctUsers: 37,
+        ipVersion: 4,
+        isPublic: true,
         isp: "Example Hosting",
         usageType: "Data Center/Web Hosting/Transit",
+        countryCode: "NL",
+        countryName: "Netherlands",
         hostnames: ["one.test", "two.test", "three.test", "four.test"],
         isTor: true,
-        isWhitelisted: true
+        isWhitelisted: true,
+        reports: [
+          {
+            reportedAt: "2026-08-24T10:00:00Z",
+            comment: "Repeated SSH attempts",
+            categories: [18, 22],
+            reporterCountryName: "Italy",
+            reporterId: 42
+          }
+        ]
       }
     })
     const text = formatIntelSummary(summary!)
@@ -163,6 +176,10 @@ describe("compact intelligence formatting", () => {
     expect(text).toMatch(
       /Hostnames:\s+one\.test, two\.test, three\.test \(\+1\)/
     )
+    expect(text).toMatch(/Country:\s+Netherlands \(NL\)/)
+    expect(text).toMatch(/IP version:\s+4/)
+    expect(text).toContain("Repeated SSH attempts")
+    expect(text).toContain("Categories: 18, 22")
     expect(
       summary?.sections[0].fields.find((field) => field.label === "Abuse score")
         ?.tone
