@@ -43,7 +43,9 @@ lock and is also used by the publication workflow.
 - `src/popup`: toolbar popup.
 - `src/options`: API keys, services, and user preferences.
 - `src/sidepanel`: Chrome/Edge side panel and Firefox sidebar UI.
-- `src/tabs`: bulk and subnet tools opened as extension tabs.
+- `src/tabs`: bulk tools and the unified IP/subnet intelligence workspace
+  opened as extension tabs. The legacy extractor and abuse-check URLs mount the
+  same workspace so commands and saved links remain compatible.
 - `src/utility`: IOC parsing, API clients, exports, storage, and UI helpers.
 - `src/utility/query`: untrusted pack validation, source pinning, dialects,
   rendering, grouping, faceted filtering (`paletteFilters.ts`), starred queries
@@ -314,7 +316,7 @@ Run this matrix on all three browsers before a release:
    when the page Clipboard API is unavailable. The floating IOC result must copy
    the same single-entry report as Bulk Check's Copy formatted, without provider
    headings. Confirm the shared fallback and success/error feedback work from
-   Bulk Check and both subnet tools. Toasts
+   Bulk Check and the unified IP/subnet workspace. Toasts
    must remain readable on light/dark host pages, stay above SOCx overlays, and
    fit narrow popup viewports without inheriting host-page button styles. With
    the selection still active, press the default smart-format shortcut
@@ -334,16 +336,25 @@ Run this matrix on all three browsers before a release:
    hostnames, distinct reporters, TOR, whitelist, and every available proxy/VPN
    signal without an `Additional signals` placeholder. Copied results must use one
    aligned field list per provider, without provider or intermediate section
-   headings; the per-IOC Copy action must match Copy formatted. Confirm that copied
-   IOC fields are defanged by default, then disable
+   headings; the per-IOC Copy action must match Copy formatted. Include IPv4
+   and IPv6 CIDR entries and confirm they remain complete `Subnet` IOCs, select
+   AbuseIPDB, show reported-address counts, and are not split into their base
+   IP. Confirm that copied IOC fields are defanged by default, then disable
    **Sanitize copied intelligence** in Options and confirm they are copied in
    active form. In the right-hand summary, provider cards must show only their
    risk verdict/counts; contextual fields belong in the result text and the
    capped **Quick facts** list. Include lowercase and uppercase duplicate CVEs;
    confirm they normalize to one identifier, auto-select NVD, and expose CVSS,
    CWE, affected products, references, and CISA KEV fields only when present.
-7. Test IPv4 and IPv6 subnet extraction, private subnets, invalid prefixes, the
-   AbuseIPDB subnet flow, clipboard export, and spreadsheet export.
+7. Test the unified IP/subnet workspace with standalone and mixed IPv4/IPv6
+   addresses, explicit CIDR prefixes, defanged input, duplicates, private and
+   special-use ranges, `/31`, `/32`, `/127`, `/128`, and invalid prefixes.
+   Verify masks, broadcast rules, full and usable ranges, large IPv6 counts,
+   individual-IP and subnet AbuseIPDB checks, confidence filtering, per-network
+   copy, copy-all, copy-flagged, and TXT export. In free mode, AbuseIPDB block
+   checks must skip IPv4 ranges broader than `/24` and IPv6 ranges broader than
+   `/64` without retrying them. With **Paid AbuseIPDB plan** enabled, those
+   requests must reach the API and surface any plan-specific provider error.
 8. Open Field Notes from the popup. Chrome and Edge must open `sidePanel`;
    Firefox must open `sidebarAction`. Confirm notes persist after closing it.
 9. Open VirusTotal, AbuseIPDB and a representative mix of supported static,

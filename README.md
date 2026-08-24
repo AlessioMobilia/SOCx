@@ -84,6 +84,19 @@ You can install SOCx directly from your browser’s official store:
   suspicious, clean, pending, error or not checked — used by the verdict
   filters and by the one-click copy of the flagged indicators.
 
+- 🌐 **IP & subnet intelligence**
+  The unified calculator extracts standalone IPv4/IPv6 addresses and CIDR
+  blocks from mixed text, groups input addresses by network, and shows the
+  network address, prefix, subnet and wildcard masks, broadcast address,
+  complete and usable ranges, address and host counts, host ID, legacy IPv4
+  class, scope, binary/hex representations, and expanded IPv6 form. Individual
+  IPs and supported subnet blocks can be checked with AbuseIPDB from the same
+  workspace. Complete reports can be copied per network, for the full list, or
+  only for flagged results. CIDR blocks are also recognized by Bulk Check and
+  by the floating IOC button. Free-plan block limits are enforced locally by
+  default; users with a paid AbuseIPDB subscription can enable paid mode so
+  larger ranges are sent to the API and validated against their actual plan.
+
 - ✨ **Smart selection formatting**
   Selected EDR, SIEM, OSINT, JSON, CEF, logfmt, key/value, CSV, HTML table, and
   ARIA grid data can be normalized for copying. Partial table selections reuse
@@ -106,7 +119,13 @@ You can install SOCx directly from your browser’s official store:
 
 ## 🧪 How to Use
 
-Use SOCx mainly while you browse: select an IOC (IP, domain, URL, hash, email, ASN, MAC, CVE) on any page and use the **right-click menu** or **floating SOCx buttons** to open your favorite OSINT tools in one click. CVEs receive a dedicated NVD intelligence button. For long texts or lists, open the **popup** and use **Query workspace**, **Bulk IOC Check**, **Subnet tools**, or the **Field notes** side panel to organize and investigate indicators more efficiently.
+Use SOCx mainly while you browse: select an IOC (IP, subnet/CIDR, domain, URL,
+hash, email, ASN, MAC, CVE) on any page and use the **right-click menu** or
+**floating SOCx buttons** to open your favorite OSINT tools in one click. CVEs
+receive a dedicated NVD intelligence button. For long texts or lists, open the
+**popup** and use **Query workspace**, **Bulk IOC Check**, **IP & subnet
+intelligence**, or the **Field notes** side panel to organize and investigate
+indicators more efficiently.
 
 This product uses data from the NVD API but is not endorsed or certified by the
 NVD.
