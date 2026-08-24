@@ -11,7 +11,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react"
 
 import { sendToBackground } from "@plasmohq/messaging"
 
-import type { PackKind } from "../utility/query/packSchema"
 import {
   isPlainHttpPackSourceUrl,
   QUERY_PACK_REPOSITORY,
@@ -54,21 +53,6 @@ const STATUS_TONE: Record<string, string> = {
   html: "text-rose-600 dark:text-rose-400",
   never: "text-socx-muted dark:text-socx-muted-dark"
 }
-
-const KIND_TABS: { id: PackKind; title: string; helper: string }[] = [
-  {
-    id: "ioc",
-    title: "IOC queries",
-    helper:
-      "Templates that turn a list of indicators into the query your platform expects."
-  },
-  {
-    id: "standard",
-    title: "Hunting queries",
-    helper:
-      "Playbooks that need no indicator: run them as they are, on a schedule or during a hunt."
-  }
-]
 
 type Technology = { id: string; label: string; vendors: string[] }
 
@@ -164,7 +148,6 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
   const [sources, setSources] = useState<PackSource[]>([])
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
   const [busy, setBusy] = useState(false)
-  const [activeKind, setActiveKind] = useState<PackKind>("ioc")
   const [newUrl, setNewUrl] = useState("")
   const [newLabel, setNewLabel] = useState("")
   const [newToken, setNewToken] = useState("")
@@ -220,7 +203,6 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
       action: "add",
       source: {
         url: newUrl.trim(),
-        kind: activeKind,
         enabled: true,
         label: newLabel.trim() || undefined,
         token: newToken.trim() || undefined,
@@ -248,9 +230,8 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
     )
   }
 
-  const renderList = (kind: PackKind) => {
-    const rows = sources.filter((source) => source.kind === kind)
-    if (rows.length === 0) {
+  const renderList = () => {
+    if (sources.length === 0) {
       return (
         <p className="rounded-xl border border-dashed border-socx-border-light px-3 py-3 text-xs text-socx-muted dark:border-socx-border-dark dark:text-socx-muted-dark">
           No source configured.
@@ -260,7 +241,7 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
 
     return (
       <div className="space-y-2">
-        {rows.map((source) => {
+        {sources.map((source) => {
           const outcome = outcomes[source.id]
           const status = outcome?.status ?? source.lastStatus ?? "never"
           return (
@@ -371,9 +352,6 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
       </div>
     )
   }
-
-  const activeTab =
-    KIND_TABS.find((tab) => tab.id === activeKind) ?? KIND_TABS[0]
 
   return (
     <section className={`${cardClass} space-y-5`}>
@@ -499,110 +477,82 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
         </select>
       </div>
 
-      {/* The two libraries are configured independently, so they get a tab each
-          rather than two columns competing for the same attention. */}
       <div className="space-y-3">
-        <div
-          role="tablist"
-          aria-label="Query pack libraries"
-          className="flex flex-wrap gap-2">
-          {KIND_TABS.map((tab) => {
-            const count = sources.filter(
-              (source) => source.kind === tab.id
-            ).length
-            const active = tab.id === activeKind
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveKind(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                  active
-                    ? "border-socx-accent bg-socx-accent/15 text-socx-ink dark:text-white"
-                    : "border-socx-border-light text-socx-muted hover:border-socx-accent hover:text-socx-accent dark:border-socx-border-dark dark:text-socx-muted-dark"
-                }`}>
-                {tab.title}
-                <span className="rounded-full bg-black/5 px-2 py-0.5 text-[11px] tabular-nums dark:bg-white/10">
-                  {count}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-
-        <div role="tabpanel" className="space-y-3">
-          <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
-            {activeTab.helper}
+        <div>
+          <p className="text-sm font-semibold">
+            Query sources
+            <span className="ml-2 rounded-full bg-black/5 px-2 py-0.5 text-[11px] tabular-nums dark:bg-white/10">
+              {sources.length}
+            </span>
           </p>
-          {renderList(activeKind)}
+          <p className="mt-1 text-xs text-socx-muted dark:text-socx-muted-dark">
+            Each source can provide IOC queries, indicator-free hunting queries,
+            or both from the same catalogue.
+          </p>
+        </div>
+        {renderList()}
 
-          <div className="space-y-2 rounded-xl border border-socx-border-light p-4 dark:border-socx-border-dark">
-            <p className="text-sm font-semibold">
-              Add {activeTab.title.toLowerCase()} from a link
-            </p>
-            <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
-              A GitHub or GitLab link, a gist, or an internal server over HTTPS
-              or plain HTTP. The file may be a single pack, a catalogue index,
-              or an index that only links to other index files — SOCx follows
-              them all. Links copied from the browser address bar are rewritten
-              to their raw form automatically.
-            </p>
-            <div className="grid gap-2 md:grid-cols-3">
-              <input
-                className={`${inputClass} md:col-span-2`}
-                placeholder="https://github.com/org/repo/blob/main/index.json"
-                value={newUrl}
-                onChange={(event) => setNewUrl(event.target.value)}
-              />
-              <input
-                className={inputClass}
-                placeholder="Label (optional)"
-                value={newLabel}
-                onChange={(event) => setNewLabel(event.target.value)}
-              />
-              <input
-                className={`${inputClass} md:col-span-2`}
-                placeholder="Access token for a private repository (optional)"
-                type="password"
-                value={newToken}
-                onChange={(event) => setNewToken(event.target.value)}
-              />
-              <button
-                type="button"
-                disabled={busy || !newUrl.trim()}
-                onClick={handleAdd}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-socx-accent px-4 py-2 text-sm font-semibold text-socx-ink transition hover:bg-socx-accent-strong disabled:cursor-not-allowed disabled:opacity-50">
-                <PlusCircleIcon className="h-4 w-4" />
-                Add source
-              </button>
-            </div>
-            <TechnologyPicker
-              technologies={technologies}
-              selected={newDialects}
-              disabled={busy}
-              onChange={setNewDialects}
+        <div className="space-y-2 rounded-xl border border-socx-border-light p-4 dark:border-socx-border-dark">
+          <p className="text-sm font-semibold">Add query packs from a link</p>
+          <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
+            A GitHub or GitLab link, a gist, or an internal server over HTTPS or
+            plain HTTP. The file may be a single IOC or hunting pack, a
+            catalogue index containing both kinds, or an index that links to
+            other index files — SOCx follows them all. Links copied from the
+            browser address bar are rewritten to their raw form automatically.
+          </p>
+          <div className="grid gap-2 md:grid-cols-3">
+            <input
+              className={`${inputClass} md:col-span-2`}
+              placeholder="https://github.com/org/repo/blob/main/index.json"
+              value={newUrl}
+              onChange={(event) => setNewUrl(event.target.value)}
             />
-            {rewrite.rewritten && (
-              <p className="text-[11px] text-socx-muted dark:text-socx-muted-dark">
-                {rewrite.reason}:{" "}
-                <span className="break-all">{rewrite.url}</span>
-              </p>
-            )}
-            {isPlainHttpPackSourceUrl(rewrite.url) && (
-              <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                This source is fetched in clear text. Anyone on the network path
-                can read the queries and replace them with their own
-                {newToken.trim()
-                  ? ", and the access token is sent unencrypted as well"
-                  : ""}{" "}
-                — prefer HTTPS whenever the server offers it.
-              </p>
-            )}
-            {error && <p className="text-xs text-socx-danger">{error}</p>}
-            {notice && <p className="text-xs text-emerald-600">{notice}</p>}
+            <input
+              className={inputClass}
+              placeholder="Label (optional)"
+              value={newLabel}
+              onChange={(event) => setNewLabel(event.target.value)}
+            />
+            <input
+              className={`${inputClass} md:col-span-2`}
+              placeholder="Access token for a private repository (optional)"
+              type="password"
+              value={newToken}
+              onChange={(event) => setNewToken(event.target.value)}
+            />
+            <button
+              type="button"
+              disabled={busy || !newUrl.trim()}
+              onClick={handleAdd}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-socx-accent px-4 py-2 text-sm font-semibold text-socx-ink transition hover:bg-socx-accent-strong disabled:cursor-not-allowed disabled:opacity-50">
+              <PlusCircleIcon className="h-4 w-4" />
+              Add source
+            </button>
           </div>
+          <TechnologyPicker
+            technologies={technologies}
+            selected={newDialects}
+            disabled={busy}
+            onChange={setNewDialects}
+          />
+          {rewrite.rewritten && (
+            <p className="text-[11px] text-socx-muted dark:text-socx-muted-dark">
+              {rewrite.reason}: <span className="break-all">{rewrite.url}</span>
+            </p>
+          )}
+          {isPlainHttpPackSourceUrl(rewrite.url) && (
+            <p className="text-[11px] text-amber-600 dark:text-amber-400">
+              This source is fetched in clear text. Anyone on the network path
+              can read the queries and replace them with their own
+              {newToken.trim()
+                ? ", and the access token is sent unencrypted as well"
+                : ""}{" "}
+              — prefer HTTPS whenever the server offers it.
+            </p>
+          )}
+          {error && <p className="text-xs text-socx-danger">{error}</p>}
+          {notice && <p className="text-xs text-emerald-600">{notice}</p>}
         </div>
       </div>
     </section>

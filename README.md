@@ -141,7 +141,7 @@ Trend Vision One, SentinelOne, Rapid7 InsightIDR, Sumo Logic, Devo, Securonix,
 ArcSight, NetWitness, Graylog, osquery/Sophos Live Discover, grep and
 PowerShell.
 
-### Two kinds, configured separately
+### Two kinds, one source list
 
 - **IOC packs** are parameterised on a list of indicators. Each template maps
   every indicator type to the _right_ table, field and operator, because an IP
@@ -149,10 +149,12 @@ PowerShell.
 - **Standard packs** need no indicator: encoded PowerShell, Office spawning a
   shell, password spraying, inbox forwarding rules, cleared event logs.
 
-They are configured from separate source lists — several URLs each, on their own
-tab in the settings — and both land in the same palette, tagged by kind. A pack
-declares its own **groups and subgroups**, which drive the palette sections and
-the context menu submenus.
+They are configured from one source list and both land in the same palette,
+tagged by kind. One URL may point directly at either kind of pack or at a
+catalogue index that publishes both kinds together. Existing kind-specific
+links from earlier SOCx versions are migrated automatically and remain enabled
+as configured. A pack declares its own **groups and subgroups**, which drive the
+palette sections and the context menu submenus.
 
 Each source can be restricted to the **technologies you actually run**: pick
 `KQL` and `SPL` and the packs written in the other twenty languages are never

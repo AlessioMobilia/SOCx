@@ -66,7 +66,7 @@ const handler: PlasmoMessaging.MessageHandler<
     }
     const source: PackSource = {
       ...body.source,
-      id: body.source.id ?? newId(body.source.label ?? body.source.kind),
+      id: body.source.id ?? newId(body.source.label ?? "source"),
       url: rewritten.url,
       enabled: body.source.enabled !== false,
       lastStatus: "never"

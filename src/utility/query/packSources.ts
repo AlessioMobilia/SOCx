@@ -8,7 +8,6 @@ export const QUERY_PACK_SOURCES_KEY = "queryPackSources"
 export type PackSource = {
   id: string
   url: string
-  kind: PackKind
   enabled: boolean
   label?: string
   builtIn?: boolean
@@ -29,35 +28,136 @@ export type PackSource = {
   allowedOpenHosts?: string[]
 }
 
+/** Shape persisted by SOCx <= 1.5.6, when each URL was tied to one kind. */
+export type LegacyPackSource = PackSource & { kind: PackKind }
+
 const REPO = "https://raw.githubusercontent.com/AlessioMobilia/socx-query-packs"
 const BRANCH = "main"
 
-/**
- * Preconfigured catalogue. Both entries point at the same index because the
- * index itself declares the kind of every pack; keeping two rows lets the
- * analyst enable indicator packs and hunting playbooks independently, which is
- * how the two settings sections are laid out.
- */
+export const COMMUNITY_SOURCE_ID = "socx-community-ioc"
+export const LEGACY_COMMUNITY_STANDARD_SOURCE_ID = "socx-community-standard"
+
+/** Preconfigured catalogue. Its index contains both IOC and hunting packs. */
 export const DEFAULT_PACK_SOURCES: PackSource[] = [
   {
-    id: "socx-community-ioc",
+    id: COMMUNITY_SOURCE_ID,
     url: `${REPO}/${BRANCH}/index.json`,
-    kind: "ioc",
     enabled: true,
     builtIn: true,
-    label: "SOCx community packs — IOC hunting",
-    lastStatus: "never"
-  },
-  {
-    id: "socx-community-standard",
-    url: `${REPO}/${BRANCH}/index.json`,
-    kind: "standard",
-    enabled: true,
-    builtIn: true,
-    label: "SOCx community packs — hunting playbooks",
+    label: "SOCx community query packs",
     lastStatus: "never"
   }
 ]
+
+export type PackSourceMigration = {
+  sources: PackSource[]
+  changed: boolean
+  /** Old cache id -> source id that now owns those cached packs. */
+  cacheSourceIds: Record<string, string>
+}
+
+const mergeSelections = (
+  sources: Array<Pick<PackSource, "dialects">>
+): string[] | undefined => {
+  if (
+    sources.some(
+      (source) =>
+        !Array.isArray(source.dialects) || source.dialects.length === 0
+    )
+  ) {
+    return undefined
+  }
+  return [...new Set(sources.flatMap((source) => source.dialects ?? []))]
+}
+
+const mergeStrings = (
+  lists: (string[] | undefined)[]
+): string[] | undefined => {
+  const values = [...new Set(lists.flatMap((list) => list ?? []))]
+  return values.length > 0 ? values : undefined
+}
+
+/**
+ * Upgrades the old kind-specific rows without dropping any user-provided URL.
+ * Legacy custom rows retain their ids and settings, but become kind-agnostic.
+ * The two historical community rows are the one safe duplicate to collapse.
+ */
+export const migratePackSources = (
+  stored: Array<PackSource | LegacyPackSource>
+): PackSourceMigration => {
+  const cacheSourceIds: Record<string, string> = {}
+  let changed = false
+  const communityRows = stored.filter(
+    (source) =>
+      source.id === COMMUNITY_SOURCE_ID ||
+      source.id === LEGACY_COMMUNITY_STANDARD_SOURCE_ID
+  )
+  const sources: PackSource[] = []
+
+  for (const storedSource of stored) {
+    if (
+      storedSource.id === COMMUNITY_SOURCE_ID ||
+      storedSource.id === LEGACY_COMMUNITY_STANDARD_SOURCE_ID
+    ) {
+      continue
+    }
+    const { kind: _legacyKind, ...source } = storedSource as LegacyPackSource
+    if (_legacyKind) {
+      changed = true
+      // An old pin covered only one kind; the first mixed refresh establishes
+      // the replacement pin without presenting an expected migration as drift.
+      delete source.pinnedHash
+    }
+    sources.push(source)
+  }
+
+  if (communityRows.length > 0) {
+    const canonical =
+      communityRows.find((source) => source.id === COMMUNITY_SOURCE_ID) ??
+      communityRows[0]
+    const newest = [...communityRows].sort(
+      (a, b) => (b.lastFetched ?? 0) - (a.lastFetched ?? 0)
+    )[0]
+    const merged: PackSource = {
+      ...canonical,
+      id: COMMUNITY_SOURCE_ID,
+      builtIn: true,
+      label: DEFAULT_PACK_SOURCES[0].label,
+      enabled: communityRows.some((source) => source.enabled),
+      dialects: mergeSelections(communityRows),
+      allowedOpenHosts: mergeStrings(
+        communityRows.map((source) => source.allowedOpenHosts)
+      ),
+      lastFetched: newest.lastFetched,
+      lastStatus: newest.lastStatus,
+      packCount: communityRows.reduce(
+        (total, source) => total + (source.packCount ?? 0),
+        0
+      )
+    }
+    delete (merged as Partial<LegacyPackSource>).kind
+
+    if (
+      communityRows.length > 1 ||
+      communityRows[0].id !== COMMUNITY_SOURCE_ID ||
+      "kind" in communityRows[0]
+    ) {
+      changed = true
+      delete merged.pinnedHash
+    }
+    for (const source of communityRows) {
+      if (source.id !== COMMUNITY_SOURCE_ID) {
+        cacheSourceIds[source.id] = COMMUNITY_SOURCE_ID
+      }
+    }
+    sources.unshift(merged)
+  } else {
+    sources.unshift({ ...DEFAULT_PACK_SOURCES[0] })
+    changed = stored.length > 0
+  }
+
+  return { sources, changed, cacheSourceIds }
+}
 
 export const QUERY_PACK_REPOSITORY =
   "https://github.com/AlessioMobilia/socx-query-packs"

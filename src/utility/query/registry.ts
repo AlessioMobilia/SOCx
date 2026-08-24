@@ -31,10 +31,12 @@ import {
   isPlainHttpPackSourceUrl,
   isSelectedDialect,
   looksLikeHtmlResponse,
+  migratePackSources,
   QUERY_PACK_SOURCES_KEY,
   resolveIncludeUrl,
   resolvePackUrl,
   toRawPackUrl,
+  type LegacyPackSource,
   type PackSource
 } from "./packSources"
 import { bundledDialectMap } from "./render"
@@ -94,17 +96,49 @@ export const applyIndexVerification = (
 
 export const readPackSources = async (): Promise<PackSource[]> => {
   try {
-    const stored = await storage.get<PackSource[]>(QUERY_PACK_SOURCES_KEY)
+    const stored = await storage.get<Array<PackSource | LegacyPackSource>>(
+      QUERY_PACK_SOURCES_KEY
+    )
     if (!Array.isArray(stored) || stored.length === 0) {
       return DEFAULT_PACK_SOURCES.map((source) => ({ ...source }))
     }
-    // Built-in rows are re-added when a stale profile predates them.
-    const known = new Set(stored.map((source) => source.id))
-    const merged = [...stored]
-    for (const builtIn of DEFAULT_PACK_SOURCES) {
-      if (!known.has(builtIn.id)) merged.push({ ...builtIn })
+
+    const migration = migratePackSources(stored)
+    if (migration.changed) {
+      try {
+        const cache = (await storage.get<PackCache>(QUERY_PACK_CACHE_KEY)) ?? {}
+        let cacheChanged = false
+        for (const [oldId, sourceId] of Object.entries(
+          migration.cacheSourceIds
+        )) {
+          const legacy = cache[oldId]
+          if (!legacy) continue
+          const current = cache[sourceId]
+          const packs = new Map<string, QueryPack>()
+          for (const pack of [...(current?.packs ?? []), ...legacy.packs]) {
+            packs.set(`${pack.kind}::${pack.id}`, pack)
+          }
+          cache[sourceId] = {
+            sourceId,
+            fetchedAt: Math.max(current?.fetchedAt ?? 0, legacy.fetchedAt),
+            // The migrated source deliberately drops its old pin and
+            // establishes a fresh hash on the next successful mixed refresh.
+            hash: "legacy-source-migration",
+            packs: [...packs.values()]
+          }
+          delete cache[oldId]
+          cacheChanged = true
+        }
+        // Cache first: once the old source row is removed, every cached pack is
+        // already available under the surviving id.
+        if (cacheChanged) await storage.set(QUERY_PACK_CACHE_KEY, cache)
+        await storage.set(QUERY_PACK_SOURCES_KEY, migration.sources)
+      } catch {
+        // The in-memory migration is still safe to use for this session. A
+        // later read retries persistence instead of hiding configured links.
+      }
     }
-    return merged
+    return migration.sources
   } catch {
     return DEFAULT_PACK_SOURCES.map((source) => ({ ...source }))
   }
@@ -262,7 +296,6 @@ export const fetchSource = async (
     const facetChain = [index.facets, ...inheritedFacets]
 
     for (const entry of index.packs) {
-      if (entry.kind !== walk.source.kind) continue
       // The index names the language of every file, so an unselected technology
       // is never downloaded in the first place.
       if (!isSelectedDialect(walk.source, entry.dialect)) continue
@@ -357,7 +390,6 @@ export const fetchSource = async (
           `${reference}: ${pack.errors[0]?.message ?? "invalid pack or index"}`
         )
       }
-      if (pack.value.kind !== walk.source.kind) continue
       if (!isSelectedDialect(walk.source, pack.value.dialect)) continue
       if (walk.packIds.has(pack.value.id)) {
         throw new Error(
@@ -428,13 +460,6 @@ export const fetchSource = async (
           message: pack.errors[0]?.message ?? "invalid pack"
         }
       }
-      if (pack.value.kind !== source.kind) {
-        return {
-          sourceId: source.id,
-          status: "error",
-          message: `This file holds ${pack.value.kind} queries; add it to the other list.`
-        }
-      }
       if (!isSelectedDialect(source, pack.value.dialect)) {
         return {
           sourceId: source.id,
@@ -449,7 +474,7 @@ export const fetchSource = async (
       return {
         sourceId: source.id,
         status: "error",
-        message: `The source contains no ${source.kind} query pack.`
+        message: "The source contains no query pack."
       }
     }
 

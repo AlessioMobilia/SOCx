@@ -19,6 +19,22 @@ const packFile = {
   ]
 }
 
+const huntingPackFile = {
+  schema: "socx.querypack/v1",
+  id: "intranet-hunting-kql",
+  kind: "standard",
+  name: "Intranet — hunting",
+  dialect: "kql",
+  templates: [
+    {
+      id: "encoded-powershell",
+      name: "Encoded PowerShell",
+      requiresIocs: false,
+      body: "DeviceProcessEvents | where ProcessCommandLine has '-enc'"
+    }
+  ]
+}
+
 const indexFile = {
   schema: "socx.packindex/v1",
   name: "Intranet catalogue",
@@ -29,6 +45,14 @@ const indexFile = {
       name: "Intranet — Defender",
       dialect: "kql",
       path: "packs/intranet-kql.json",
+      templates: 1
+    },
+    {
+      id: "intranet-hunting-kql",
+      kind: "standard",
+      name: "Intranet — hunting",
+      dialect: "kql",
+      path: "packs/intranet-hunting-kql.json",
       templates: 1
     }
   ]
@@ -50,7 +74,6 @@ const serve = (files: Record<string, unknown>) =>
 const source = (url: string): PackSource => ({
   id: "intranet",
   url,
-  kind: "ioc",
   enabled: true
 })
 
@@ -59,10 +82,11 @@ afterEach(() => {
 })
 
 describe("plain HTTP pack sources", () => {
-  it("imports an index and its packs over http", async () => {
+  it("imports IOC and hunting packs from one index over http", async () => {
     const fetchMock = serve({
       "http://intranet.example/index.json": indexFile,
-      "http://intranet.example/packs/intranet-kql.json": packFile
+      "http://intranet.example/packs/intranet-kql.json": packFile,
+      "http://intranet.example/packs/intranet-hunting-kql.json": huntingPackFile
     })
     vi.stubGlobal("fetch", fetchMock)
 
@@ -71,9 +95,12 @@ describe("plain HTTP pack sources", () => {
     )
 
     expect(outcome.status, outcome.message).toBe("ok")
-    expect(outcome.packs).toHaveLength(1)
-    expect(outcome.packs?.[0].templates).toHaveLength(1)
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(outcome.packs).toHaveLength(2)
+    expect(outcome.packs?.map((pack) => pack.kind).sort()).toEqual([
+      "ioc",
+      "standard"
+    ])
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
   it("imports a single pack file over http", async () => {

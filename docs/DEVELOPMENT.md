@@ -372,6 +372,10 @@ Run this matrix on all three browsers before a release:
     React/Monaco/CodeMirror console, and clipboard fallback. Confirm Sentinel
     packs do not appear on unrelated Azure portal routes. Refresh a modified
     test source and verify its old cache remains active until **Accept change**.
+    Add one catalogue URL containing both IOC and hunting packs and confirm both
+    kinds are imported from the single source row. Seed the old two-list storage
+    shape before an update and confirm every custom URL and both built-in caches
+    remain available after automatic migration.
     Test a private HTTPS source, disable/re-enable a source, and confirm two
     sources with the same pack id remain distinct. Add a plain `http://` source
     served from the local network and confirm it imports, that it is labelled

@@ -149,9 +149,9 @@ Every template must set `"requiresIocs": false` explicitly.
 }
 ```
 
-> IOC packs and standard packs are configured as **separate sources**, and a
-> source only imports packs whose `kind` matches its own. Keep the two kinds in
-> different files.
+> A pack file still declares exactly one `kind`, but a SOCx source is not tied to
+> either kind. A single catalogue index can list IOC and standard pack files and
+> SOCx imports both from the same source URL.
 
 ---
 
