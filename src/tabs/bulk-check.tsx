@@ -8,6 +8,17 @@ import BulkCheckUI from "./BulkCheckUI"
 import "../styles/tailwind.css"
 
 import { getNvdCve, getNvdCvss } from "../utility/intelFormatting"
+import {
+  DEFAULT_IPAPI_ENABLED,
+  DEFAULT_IPINFO_ENABLED,
+  getIpapiFacts,
+  getIpinfoFacts,
+  IPAPI_ENABLED_KEY,
+  IPINFO_API_KEY,
+  IPINFO_ENABLED_KEY,
+  resolveIpapiPreference,
+  resolveIpinfoPreference
+} from "../utility/ipEnrichment"
 import { ensureIsDarkMode, persistIsDarkMode } from "../utility/theme"
 import {
   exportResultsByEngine,
@@ -29,6 +40,7 @@ type BulkCheckRequest = {
   iocList: string[]
   services: string[]
   includeIpapi: boolean
+  includeIpinfo: boolean
   includeProxyCheck: boolean
 }
 type BulkCheckResponse = { results?: BulkCheckResults }
@@ -91,7 +103,29 @@ const canServiceHandleType = (
   if (service === "NVD") {
     return rawType === "CVE"
   }
+  if (["IP-API", "IPinfo", "ProxyCheck"].includes(service)) {
+    return rawType === "IP"
+  }
   return true
+}
+
+const describeIpEnrichmentPayload = (
+  service: "IP-API" | "IPinfo",
+  payload: any
+): BulkServiceStatus => {
+  const facts =
+    service === "IP-API" ? getIpapiFacts(payload) : getIpinfoFacts(payload)
+  const signals = facts.filter((fact) => fact.signal)
+  return signals.length > 0
+    ? {
+        name: service,
+        status: "flagged",
+        text: signals
+          .map((fact) => fact.label)
+          .slice(0, 3)
+          .join(" • ")
+      }
+    : { name: service, status: "clean", text: "Enrichment completed" }
 }
 
 const describeVirusTotalPayload = (payload: any): BulkServiceStatus => {
@@ -201,7 +235,9 @@ export const buildServiceStatus = (
     }
   }
 
-  const servicePayload = payload?.[service]
+  const payloadKey =
+    service === "IP-API" ? "Ipapi" : service === "IPinfo" ? "IPinfo" : service
+  const servicePayload = payload?.[payloadKey]
   if (!servicePayload) {
     if (isPending) {
       return {
@@ -249,6 +285,10 @@ export const buildServiceStatus = (
 
   if (service === "NVD") {
     return describeNvdPayload(servicePayload)
+  }
+
+  if (service === "IP-API" || service === "IPinfo") {
+    return describeIpEnrichmentPayload(service, servicePayload)
   }
 
   return {
@@ -341,12 +381,17 @@ const BulkCheck = () => {
   const [isLoading, setIsLoading] = useState(false)
   const [message, setMessage] = useState("")
   const [isDarkMode, setIsDarkMode] = useState(true)
+  const [ipapiEnabled, setIpapiEnabled] = useState(DEFAULT_IPAPI_ENABLED)
+  const [ipinfoEnabled, setIpinfoEnabled] = useState(DEFAULT_IPINFO_ENABLED)
+  const [hasIpinfoApiKey, setHasIpinfoApiKey] = useState(false)
   const [proxyCheckEnabled, setProxyCheckEnabled] = useState(false)
   const [themeLoaded, setThemeLoaded] = useState(false)
   const [dailyCounters, setDailyCounters] = useState({
     vt: 0,
     abuse: 0,
     nvd: 0,
+    ipapi: 0,
+    ipinfo: 0,
     proxy: 0
   })
   const [servicesInUse, setServicesInUse] = useState<string[]>([])
@@ -362,6 +407,8 @@ const BulkCheck = () => {
       vt: `VT_${today}`,
       abuse: `Abuse_${today}`,
       nvd: `NVD_${today}`,
+      ipapi: `IPAPI_${today}`,
+      ipinfo: `IPINFO_${today}`,
       proxy: `PROXYCHECK_${today}`
     }
   }, [])
@@ -373,7 +420,7 @@ const BulkCheck = () => {
     const keys = getCounterKeys()
     const values = await new Promise<Record<string, unknown>>((resolve) => {
       chrome.storage.local.get(
-        [keys.vt, keys.abuse, keys.nvd, keys.proxy],
+        [keys.vt, keys.abuse, keys.nvd, keys.ipapi, keys.ipinfo, keys.proxy],
         (items) => resolve(items)
       )
     })
@@ -381,6 +428,8 @@ const BulkCheck = () => {
       vt: Number(values[keys.vt]) || 0,
       abuse: Number(values[keys.abuse]) || 0,
       nvd: Number(values[keys.nvd]) || 0,
+      ipapi: Number(values[keys.ipapi]) || 0,
+      ipinfo: Number(values[keys.ipinfo]) || 0,
       proxy: Number(values[keys.proxy]) || 0
     })
   }, [getCounterKeys])
@@ -435,6 +484,8 @@ const BulkCheck = () => {
         changes[keys.vt] ||
         changes[keys.abuse] ||
         changes[keys.nvd] ||
+        changes[keys.ipapi] ||
+        changes[keys.ipinfo] ||
         changes[keys.proxy]
       ) {
         refreshDailyCounters()
@@ -604,6 +655,16 @@ const BulkCheck = () => {
     storage.set("bulkProxyCheckEnabled", value)
   }, [])
 
+  const handleIpapiToggle = useCallback((value: boolean) => {
+    setIpapiEnabled(value)
+    storage.set("bulkIpapiEnabled", value)
+  }, [])
+
+  const handleIpinfoToggle = useCallback((value: boolean) => {
+    setIpinfoEnabled(value)
+    storage.set("bulkIpinfoEnabled", value)
+  }, [])
+
   const handleClearList = useCallback(() => {
     textareaValueRef.current = ""
     setTextareaValue("")
@@ -627,10 +688,15 @@ const BulkCheck = () => {
         return
       }
 
-      if (selectedServices.length === 0) {
-        setMessage("Select at least one service to run the check.")
+      const enrichmentServices = [
+        ipapiEnabled ? "IP-API" : "",
+        ipinfoEnabled ? "IPinfo" : "",
+        proxyCheckEnabled ? "ProxyCheck" : ""
+      ].filter(Boolean)
+      if (selectedServices.length === 0 && enrichmentServices.length === 0) {
+        setMessage("Select at least one service or IP enrichment.")
         if (typeof window !== "undefined") {
-          window.alert("Select at least one service to run the check.")
+          window.alert("Select at least one service or IP enrichment.")
         }
         return
       }
@@ -638,7 +704,7 @@ const BulkCheck = () => {
       const selectedCopy = [...selectedServices]
       cancelRef.current = false
       setIsCancelling(false)
-      setServicesInUse(selectedCopy)
+      setServicesInUse([...selectedCopy, ...enrichmentServices])
       if (mode === "retry") {
         // Only the retried indicators are reset, the rest of the run is kept.
         setResults((prev) => {
@@ -655,7 +721,9 @@ const BulkCheck = () => {
       const otherServices = selectedCopy.filter(
         (service) => service !== "VirusTotal"
       )
-      const generalQueue = otherServices.length > 0 ? requestList : []
+      const hasIpEnrichment = enrichmentServices.length > 0
+      const generalQueue =
+        otherServices.length > 0 || hasIpEnrichment ? requestList : []
       const generalServices = otherServices
 
       const vtEligibleList = hasVirusTotal
@@ -681,7 +749,8 @@ const BulkCheck = () => {
         const isVtEligible =
           Boolean(type) && ["IP", "Domain", "URL", "Hash"].includes(type!)
         const vtCount = hasVirusTotal && isVtEligible ? 1 : 0
-        const generalCount = generalServices.length > 0 ? 1 : 0
+        const generalCount =
+          generalServices.length > 0 || hasIpEnrichment ? 1 : 0
         const totalGroups = vtCount + generalCount
         if (totalGroups > 0) {
           pendingTracker.set(ioc, totalGroups)
@@ -742,7 +811,10 @@ const BulkCheck = () => {
         services: string[],
         concurrency: number
       ) => {
-        if (queueSource.length === 0 || services.length === 0) {
+        if (
+          queueSource.length === 0 ||
+          (services.length === 0 && !hasIpEnrichment)
+        ) {
           return
         }
         const queue = [...queueSource]
@@ -766,7 +838,8 @@ const BulkCheck = () => {
                 body: {
                   iocList: [next],
                   services,
-                  includeIpapi: false,
+                  includeIpapi: ipapiEnabled,
+                  includeIpinfo: ipinfoEnabled,
                   includeProxyCheck: proxyCheckEnabled
                 }
               })
@@ -827,7 +900,13 @@ const BulkCheck = () => {
         refreshDailyCounters()
       }
     },
-    [proxyCheckEnabled, refreshDailyCounters, selectedServices]
+    [
+      ipapiEnabled,
+      ipinfoEnabled,
+      proxyCheckEnabled,
+      refreshDailyCounters,
+      selectedServices
+    ]
   )
 
   const handleCheckBulk = useCallback(
@@ -869,11 +948,38 @@ const BulkCheck = () => {
         const dark = await ensureIsDarkMode()
         setIsDarkMode(dark)
 
-        const [bulkProxySetting, proxySetting, proxyKey] = await Promise.all([
+        const [
+          bulkIpapiSetting,
+          ipapiSetting,
+          bulkIpinfoSetting,
+          ipinfoSetting,
+          ipinfoKey,
+          bulkProxySetting,
+          proxySetting,
+          proxyKey
+        ] = await Promise.all([
+          storage.get<boolean>("bulkIpapiEnabled"),
+          storage.get<boolean>(IPAPI_ENABLED_KEY),
+          storage.get<boolean>("bulkIpinfoEnabled"),
+          storage.get<boolean>(IPINFO_ENABLED_KEY),
+          storage.get<string>(IPINFO_API_KEY),
           storage.get<boolean>("bulkProxyCheckEnabled"),
           storage.get<boolean>("proxyCheckEnabled"),
           storage.get<string>("proxyCheckApiKey")
         ])
+
+        setIpapiEnabled(
+          typeof bulkIpapiSetting === "boolean"
+            ? bulkIpapiSetting
+            : resolveIpapiPreference(ipapiSetting)
+        )
+        const hasIpinfoKey = Boolean(ipinfoKey?.trim())
+        setHasIpinfoApiKey(hasIpinfoKey)
+        setIpinfoEnabled(
+          typeof bulkIpinfoSetting === "boolean"
+            ? bulkIpinfoSetting && hasIpinfoKey
+            : resolveIpinfoPreference(ipinfoSetting, hasIpinfoKey)
+        )
 
         if (typeof bulkProxySetting === "boolean") {
           setProxyCheckEnabled(bulkProxySetting)
@@ -926,9 +1032,19 @@ const BulkCheck = () => {
     return () => chrome.storage.onChanged.removeListener(listener)
   }, [])
 
+  const configuredServices = useMemo(
+    () => [
+      ...selectedServices,
+      ...(ipapiEnabled ? ["IP-API"] : []),
+      ...(ipinfoEnabled ? ["IPinfo"] : []),
+      ...(proxyCheckEnabled ? ["ProxyCheck"] : [])
+    ],
+    [ipapiEnabled, ipinfoEnabled, proxyCheckEnabled, selectedServices]
+  )
+
   const activeServices = useMemo(
-    () => (servicesInUse.length > 0 ? servicesInUse : selectedServices),
-    [servicesInUse, selectedServices]
+    () => (servicesInUse.length > 0 ? servicesInUse : configuredServices),
+    [configuredServices, servicesInUse]
   )
 
   const iocSummaries = useMemo<BulkCheckSummaryRow[]>(() => {
@@ -985,8 +1101,13 @@ const BulkCheck = () => {
       message={message}
       results={results}
       isDarkMode={isDarkMode}
+      ipapiEnabled={ipapiEnabled}
+      ipinfoEnabled={ipinfoEnabled}
+      hasIpinfoApiKey={hasIpinfoApiKey}
       proxyCheckEnabled={proxyCheckEnabled}
       onExport={handleExport}
+      onIpapiToggle={handleIpapiToggle}
+      onIpinfoToggle={handleIpinfoToggle}
       onProxyCheckToggle={handleProxyCheckToggle}
       iocTypeSummary={iocTypeSummary}
       ignoredTypes={ignoredTypes}

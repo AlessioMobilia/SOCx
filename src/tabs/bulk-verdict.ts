@@ -120,6 +120,7 @@ export const getSeverityLevel = (entry: BulkCheckSummaryRow): Severity => {
   const abuse = entry.result?.AbuseIPDB
   const nvd = entry.result?.NVD
   const ipapiData = entry.result?.Ipapi?.data ?? entry.result?.Ipapi
+  const ipinfoData = entry.result?.IPinfo?.data ?? entry.result?.IPinfo
   const { proxyPayload, proxyDetections } = extractProxyCheckDetails(entry)
 
   const vtLevel: Severity = deriveVirusTotalSeverity(vt) ?? "low"
@@ -127,6 +128,7 @@ export const getSeverityLevel = (entry: BulkCheckSummaryRow): Severity => {
   const nvdLevel: Severity = deriveNvdSeverity(nvd) ?? "low"
   let proxyLevel: Severity = "low"
   let ipapiLevel: Severity = "low"
+  let ipinfoLevel: Severity = "low"
 
   if (proxyPayload || proxyDetections) {
     const parseRiskScore = (value: unknown): number => {
@@ -188,10 +190,25 @@ export const getSeverityLevel = (entry: BulkCheckSummaryRow): Severity => {
     }
   }
 
+  if (ipinfoData && typeof ipinfoData === "object") {
+    const anonymous = ipinfoData.anonymous ?? {}
+    if (anonymous.is_tor === true || anonymous.is_relay === true) {
+      ipinfoLevel = "high"
+    } else if (
+      anonymous.is_vpn === true ||
+      anonymous.is_proxy === true ||
+      ipinfoData.is_anonymous === true ||
+      ipinfoData.is_hosting === true
+    ) {
+      ipinfoLevel = "medium"
+    }
+  }
+
   let severity: Severity = escalateSeverity(vtLevel, abuseLevel)
   severity = escalateSeverity(severity, nvdLevel)
   severity = escalateSeverity(severity, proxyLevel)
   severity = escalateSeverity(severity, ipapiLevel)
+  severity = escalateSeverity(severity, ipinfoLevel)
 
   const cleanNoDetections =
     entry.statusKind !== "flagged" &&

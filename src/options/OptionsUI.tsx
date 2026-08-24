@@ -29,8 +29,11 @@ interface OptionsUIProps {
   virusTotalApiKey: string
   abuseIPDBApiKey: string
   nvdApiKey: string
+  ipapiApiKey: string
+  ipinfoApiKey: string
   proxyCheckApiKey: string
   ipapiEnabled: boolean
+  ipinfoEnabled: boolean
   proxyCheckEnabled: boolean
   floatingButtonsEnabled: boolean
   servicePageCopyButtonsEnabled: boolean
@@ -44,8 +47,11 @@ interface OptionsUIProps {
   onVirusTotalApiKeyChange: (val: string) => void
   onAbuseIPDBApiKeyChange: (val: string) => void
   onNvdApiKeyChange: (val: string) => void
+  onIpapiApiKeyChange: (val: string) => void
+  onIpinfoApiKeyChange: (val: string) => void
   onProxyCheckApiKeyChange: (val: string) => void
   onIpapiToggle: (value: boolean) => void
+  onIpinfoToggle: (value: boolean) => void
   onProxyCheckToggle: (value: boolean) => void
   onFloatingButtonsToggle: (value: boolean) => void
   onServicePageCopyButtonsToggle: (value: boolean) => void
@@ -68,6 +74,8 @@ interface OptionsUIProps {
     vt: number
     abuse: number
     nvd: number
+    ipapi: number
+    ipinfo: number
     proxy: number
   }
 }
@@ -87,8 +95,11 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
   virusTotalApiKey,
   abuseIPDBApiKey,
   nvdApiKey,
+  ipapiApiKey,
+  ipinfoApiKey,
   proxyCheckApiKey,
   ipapiEnabled,
+  ipinfoEnabled,
   proxyCheckEnabled,
   floatingButtonsEnabled,
   servicePageCopyButtonsEnabled,
@@ -102,8 +113,11 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
   onVirusTotalApiKeyChange,
   onAbuseIPDBApiKeyChange,
   onNvdApiKeyChange,
+  onIpapiApiKeyChange,
+  onIpinfoApiKeyChange,
   onProxyCheckApiKeyChange,
   onIpapiToggle,
+  onIpinfoToggle,
   onProxyCheckToggle,
   onFloatingButtonsToggle,
   onServicePageCopyButtonsToggle,
@@ -132,12 +146,16 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
   const inputType = showKeys ? "text" : "password"
 
   const handleIpapiToggle = () => {
-    const next = !ipapiEnabled
-    if (next && proxyCheckEnabled) {
-      alert("Disable ProxyCheck enrichment before enabling IPAPI.")
+    onIpapiToggle(!ipapiEnabled)
+  }
+
+  const handleIpinfoToggle = () => {
+    const next = !ipinfoEnabled
+    if (next && !ipinfoApiKey.trim()) {
+      alert("Enter an IPinfo API token first.")
       return
     }
-    onIpapiToggle(next)
+    onIpinfoToggle(next)
   }
 
   const handleProxyToggle = () => {
@@ -145,10 +163,6 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
     if (next) {
       if (!proxyCheckApiKey) {
         alert("Enter a ProxyCheck API key first.")
-        return
-      }
-      if (ipapiEnabled) {
-        alert("Disable IPAPI enrichment before enabling ProxyCheck.")
         return
       }
     }
@@ -184,6 +198,24 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
       tone: "success"
     },
     {
+      id: "ipapi",
+      label: "IP-API / ipapi.is (optional key)",
+      value: ipapiApiKey,
+      placeholder: "Optional IP-API key for full data and higher quota",
+      onChange: onIpapiApiKeyChange,
+      counter: dailyCounters.ipapi,
+      tone: "info"
+    },
+    {
+      id: "ipinfo",
+      label: "IPinfo",
+      value: ipinfoApiKey,
+      placeholder: "Enter your IPinfo API token",
+      onChange: onIpinfoApiKeyChange,
+      counter: dailyCounters.ipinfo,
+      tone: "info"
+    },
+    {
       id: "proxy",
       label: "ProxyCheck.io",
       value: proxyCheckApiKey,
@@ -197,11 +229,20 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
   const enrichments = [
     {
       id: "ipapi",
-      label: "Enable IPAPI enrichment",
-      helper: "Adds VPN/Proxy signals when Abuse checks are triggered.",
+      label: "Enable IP-API enrichment",
+      helper:
+        "Enabled by default. Works anonymously; an optional key returns the full dataset and a higher quota.",
       enabled: ipapiEnabled,
       onToggle: handleIpapiToggle,
       disabled: false
+    },
+    {
+      id: "ipinfo",
+      label: "Enable IPinfo enrichment",
+      helper: "Adds geolocation, ASN and plan-dependent privacy signals.",
+      enabled: ipinfoEnabled,
+      onToggle: handleIpinfoToggle,
+      disabled: !ipinfoApiKey.trim() && !ipinfoEnabled
     },
     {
       id: "proxycheck",

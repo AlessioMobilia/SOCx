@@ -10,6 +10,13 @@ import {
 } from "../utility/clipboard"
 import { SOCX_CONFIRM_MESSAGE } from "../utility/confirmBridge"
 import { showConfirmDialog } from "../utility/confirmDialog"
+import {
+  IPAPI_ENABLED_KEY,
+  IPINFO_API_KEY,
+  IPINFO_ENABLED_KEY,
+  resolveIpapiPreference,
+  resolveIpinfoPreference
+} from "../utility/ipEnrichment"
 import { rememberEditableTarget } from "../utility/query/insertText"
 import {
   OPEN_QUERY_PALETTE_MESSAGE,
@@ -837,7 +844,8 @@ if (!(window as any)._formatScriptInitialized) {
             const data = response.results?.[Object.keys(response.results)[0]]
             const ipSignals = collectIpIntelSignals(
               data?.Ipapi,
-              data?.ProxyCheck
+              data?.ProxyCheck,
+              data?.IPinfo
             )
             const fallbackInfo = "⚠️ No intelligence data available"
             const baseInfo = parseAndFormatResults(data) || fallbackInfo
@@ -950,17 +958,25 @@ if (!(window as any)._formatScriptInitialized) {
   const getEnrichmentPrefs = async () => {
     try {
       const prefs = await storage.getMany([
-        "ipapiEnrichmentEnabled",
+        IPAPI_ENABLED_KEY,
+        IPINFO_ENABLED_KEY,
+        IPINFO_API_KEY,
         "proxyCheckEnabled"
       ])
-      const ipapiSetting = prefs.ipapiEnrichmentEnabled
+      const ipapiSetting = prefs[IPAPI_ENABLED_KEY]
+      const ipinfoSetting = prefs[IPINFO_ENABLED_KEY]
+      const ipinfoApiKey = prefs[IPINFO_API_KEY]
       const proxySetting = prefs.proxyCheckEnabled
       return {
-        ipapi: Boolean(ipapiSetting),
+        ipapi: resolveIpapiPreference(ipapiSetting),
+        ipinfo: resolveIpinfoPreference(
+          ipinfoSetting,
+          Boolean(String(ipinfoApiKey ?? "").trim())
+        ),
         proxy: Boolean(proxySetting)
       }
     } catch {
-      return { ipapi: false, proxy: false }
+      return { ipapi: true, ipinfo: false, proxy: false }
     }
   }
 
@@ -981,6 +997,7 @@ if (!(window as any)._formatScriptInitialized) {
           iocList: [ioc],
           services: selectedServices,
           includeIpapi: prefs.ipapi,
+          includeIpinfo: prefs.ipinfo,
           includeProxyCheck: prefs.proxy
         }
       })

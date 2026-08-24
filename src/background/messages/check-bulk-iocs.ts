@@ -6,11 +6,19 @@ import {
   checkAbuseIPDB,
   checkAbuseIPDBSubnet,
   checkIpapi,
+  checkIpinfo,
   checkNvdCve,
   checkProxyCheck,
   checkVirusTotal
 } from "../../utility/api"
 import { calculateIPNetwork } from "../../utility/ipCalculator"
+import {
+  IPAPI_ENABLED_KEY,
+  IPINFO_API_KEY,
+  IPINFO_ENABLED_KEY,
+  resolveIpapiPreference,
+  resolveIpinfoPreference
+} from "../../utility/ipEnrichment"
 import {
   identifyIOC,
   normalizeSubnet,
@@ -25,7 +33,13 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
   try {
     console.log("[Plasmo] check-bulk-iocs handler triggered")
 
-    const { iocList, services, includeIpapi, includeProxyCheck } = req.body
+    const {
+      iocList,
+      services,
+      includeIpapi,
+      includeIpinfo,
+      includeProxyCheck
+    } = req.body
     const normalizedList = Array.isArray(iocList) ? uniqueStrings(iocList) : []
     if (normalizedList.length === 0) {
       return res.send({ results: {} })
@@ -36,13 +50,21 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
     const abuseIPDBApiKey = await storage.get<string>("abuseIPDBApiKey")
     const abuseIPDBPaidPlan =
       (await storage.get<boolean>("abuseIPDBPaidPlan")) === true
-    const ipapiGlobal =
-      (await storage.get<boolean>("ipapiEnrichmentEnabled")) === true
+    const ipapiGlobal = resolveIpapiPreference(
+      await storage.get<boolean>(IPAPI_ENABLED_KEY)
+    )
+    const ipinfoApiKey = await storage.get<string>(IPINFO_API_KEY)
+    const ipinfoGlobal = resolveIpinfoPreference(
+      await storage.get<boolean>(IPINFO_ENABLED_KEY),
+      Boolean(ipinfoApiKey?.trim())
+    )
     const proxyCheckApiKey = await storage.get<string>("proxyCheckApiKey")
     const proxyCheckGlobal =
       (await storage.get<boolean>("proxyCheckEnabled")) === true
     const effectiveIpapi =
       typeof includeIpapi === "boolean" ? includeIpapi : ipapiGlobal
+    const effectiveIpinfo =
+      typeof includeIpinfo === "boolean" ? includeIpinfo : ipinfoGlobal
     const effectiveProxyCheck =
       typeof includeProxyCheck === "boolean"
         ? includeProxyCheck
@@ -80,24 +102,44 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
             result.AbuseIPDB = { error: "Fetch failed" }
           }
         }
+      }
 
-        if (effectiveIpapi) {
-          try {
-            result.Ipapi = await checkIpapi(ioc)
-          } catch (err) {
-            console.warn("IPAPI error:", err)
-            result.Ipapi = { error: "Fetch failed" }
+      if (type === "IP" && effectiveIpapi) {
+        try {
+          result.Ipapi = await checkIpapi(ioc)
+        } catch (err) {
+          console.warn("IP-API error:", err)
+          result.Ipapi = {
+            error: err instanceof Error ? err.message : "Fetch failed"
           }
         }
-        if (effectiveProxyCheck) {
-          if (!proxyCheckApiKey) {
-            result.ProxyCheck = { error: "Missing ProxyCheck API key" }
-          } else {
-            try {
-              result.ProxyCheck = await checkProxyCheck(ioc)
-            } catch (err) {
-              console.warn("ProxyCheck error:", err)
-              result.ProxyCheck = { error: "Fetch failed" }
+      }
+
+      if (type === "IP" && effectiveIpinfo) {
+        if (!ipinfoApiKey?.trim()) {
+          result.IPinfo = { error: "Missing IPinfo API token" }
+        } else {
+          try {
+            result.IPinfo = await checkIpinfo(ioc)
+          } catch (err) {
+            console.warn("IPinfo error:", err)
+            result.IPinfo = {
+              error: err instanceof Error ? err.message : "Fetch failed"
+            }
+          }
+        }
+      }
+
+      if (type === "IP" && effectiveProxyCheck) {
+        if (!proxyCheckApiKey) {
+          result.ProxyCheck = { error: "Missing ProxyCheck API key" }
+        } else {
+          try {
+            result.ProxyCheck = await checkProxyCheck(ioc)
+          } catch (err) {
+            console.warn("ProxyCheck error:", err)
+            result.ProxyCheck = {
+              error: err instanceof Error ? err.message : "Fetch failed"
             }
           }
         }

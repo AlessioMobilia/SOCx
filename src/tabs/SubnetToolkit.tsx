@@ -23,6 +23,18 @@ import {
   formatNetworkTargetList,
   type IPNetworkInfo
 } from "../utility/ipCalculator"
+import {
+  DEFAULT_IPAPI_ENABLED,
+  DEFAULT_IPINFO_ENABLED,
+  formatIpEnrichment,
+  getIpapiFacts,
+  getIpinfoFacts,
+  IPAPI_ENABLED_KEY,
+  IPINFO_API_KEY,
+  IPINFO_ENABLED_KEY,
+  resolveIpapiPreference,
+  resolveIpinfoPreference
+} from "../utility/ipEnrichment"
 import { ensureIsDarkMode, persistIsDarkMode } from "../utility/theme"
 import {
   filterAbuseReportedAddresses,
@@ -39,6 +51,8 @@ type NetworkGroup = {
 type AbusePayload = {
   data?: any
   ipDetails?: any
+  Ipapi?: any
+  IPinfo?: any
   error?: string
   isPrivate?: boolean
   skipped?: boolean
@@ -204,17 +218,54 @@ const AbuseDetails = ({ data }: { data: any }) => {
   )
 }
 
+const EnrichmentDetails = ({
+  payload,
+  provider
+}: {
+  payload: any
+  provider: "IP-API" | "IPinfo"
+}) => {
+  if (!payload) return null
+  if (payload.error) {
+    return (
+      <p className="mt-1 text-[11px] text-rose-700 dark:text-rose-300">
+        {payload.error}
+      </p>
+    )
+  }
+  const facts =
+    provider === "IP-API" ? getIpapiFacts(payload) : getIpinfoFacts(payload)
+  if (facts.length === 0) return null
+  return (
+    <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+      {facts.map((fact) => (
+        <AbuseFact
+          key={`${provider}-${fact.label}`}
+          label={fact.label}
+          value={fact.value}
+        />
+      ))}
+    </div>
+  )
+}
+
 const isIpFlagged = (
   payload: AbusePayload | undefined,
   confidenceMinimum: number
 ): boolean => {
   const data = getIpData(payload)
-  if (!data) return false
+  const enrichmentFlagged = [
+    ...getIpapiFacts(payload?.Ipapi),
+    ...getIpinfoFacts(payload?.IPinfo)
+  ].some((fact) => fact.signal)
+  if (!data) return enrichmentFlagged
   const score = Number(data.abuseConfidenceScore) || 0
   const reports = Number(data.totalReports) || 0
-  return confidenceMinimum > 0
-    ? score >= confidenceMinimum
-    : score > 0 || reports > 0
+  const abuseFlagged =
+    confidenceMinimum > 0
+      ? score >= confidenceMinimum
+      : score > 0 || reports > 0
+  return abuseFlagged || enrichmentFlagged
 }
 
 const isSubnetFlagged = (
@@ -292,6 +343,9 @@ const SubnetToolkit = () => {
   const [checkIndividualIps, setCheckIndividualIps] = useState(true)
   const [checkSubnetBlocks, setCheckSubnetBlocks] = useState(true)
   const [hasPaidAbusePlan, setHasPaidAbusePlan] = useState(false)
+  const [ipapiEnabled, setIpapiEnabled] = useState(DEFAULT_IPAPI_ENABLED)
+  const [ipinfoEnabled, setIpinfoEnabled] = useState(DEFAULT_IPINFO_ENABLED)
+  const [hasIpinfoApiKey, setHasIpinfoApiKey] = useState(false)
   const [subnetResults, setSubnetResults] = useState<
     Record<string, AbusePayload>
   >({})
@@ -407,6 +461,11 @@ const SubnetToolkit = () => {
           savedV6,
           savedConfidence,
           savedPaidPlan,
+          savedWorkspaceIpapi,
+          savedGlobalIpapi,
+          savedWorkspaceIpinfo,
+          savedGlobalIpinfo,
+          savedIpinfoKey,
           savedTheme
         ] = await Promise.all([
           storage.get<string>(INPUT_KEY),
@@ -417,6 +476,11 @@ const SubnetToolkit = () => {
           storage.get<number>("subnetExtractorIpv6"),
           storage.get<number>("subnetCheckConfidence"),
           storage.get<boolean>("abuseIPDBPaidPlan"),
+          storage.get<boolean>("subnetIpapiEnabled"),
+          storage.get<boolean>(IPAPI_ENABLED_KEY),
+          storage.get<boolean>("subnetIpinfoEnabled"),
+          storage.get<boolean>(IPINFO_ENABLED_KEY),
+          storage.get<string>(IPINFO_API_KEY),
           ensureIsDarkMode()
         ])
         const initial =
@@ -432,6 +496,18 @@ const SubnetToolkit = () => {
           setConfidenceMinimum(clamp(savedConfidence, 0, 100, 0))
         }
         setHasPaidAbusePlan(savedPaidPlan === true)
+        setIpapiEnabled(
+          typeof savedWorkspaceIpapi === "boolean"
+            ? savedWorkspaceIpapi
+            : resolveIpapiPreference(savedGlobalIpapi)
+        )
+        const hasIpinfoKey = Boolean(savedIpinfoKey?.trim())
+        setHasIpinfoApiKey(hasIpinfoKey)
+        setIpinfoEnabled(
+          typeof savedWorkspaceIpinfo === "boolean"
+            ? savedWorkspaceIpinfo && hasIpinfoKey
+            : resolveIpinfoPreference(savedGlobalIpinfo, hasIpinfoKey)
+        )
         if (Array.isArray(prefill) && prefill.length > 0)
           await storage.remove(PREFILL_KEY)
         setIsDarkMode(savedTheme)
@@ -461,6 +537,14 @@ const SubnetToolkit = () => {
   useEffect(() => {
     storage.set("abuseIPDBPaidPlan", hasPaidAbusePlan)
   }, [hasPaidAbusePlan])
+
+  useEffect(() => {
+    storage.set("subnetIpapiEnabled", ipapiEnabled)
+  }, [ipapiEnabled])
+
+  useEffect(() => {
+    storage.set("subnetIpinfoEnabled", ipinfoEnabled)
+  }, [ipinfoEnabled])
 
   useEffect(() => {
     requestVersion.current += 1
@@ -541,7 +625,7 @@ const SubnetToolkit = () => {
 
     const version = requestVersion.current
     setIsLoading(true)
-    setMessage("AbuseIPDB analysis in progress…")
+    setMessage("IP intelligence analysis in progress…")
     try {
       const response = await sendToBackground<
         {
@@ -549,6 +633,8 @@ const SubnetToolkit = () => {
           ips: string[]
           maxAgeInDays: number
           allowLargerSubnets?: boolean
+          includeIpapi: boolean
+          includeIpinfo: boolean
         },
         AbuseResponse
       >({
@@ -559,7 +645,9 @@ const SubnetToolkit = () => {
             : [],
           ips: checkIndividualIps ? individualIps : [],
           maxAgeInDays: LOOKBACK_DAYS,
-          allowLargerSubnets: hasPaidAbusePlan
+          allowLargerSubnets: hasPaidAbusePlan,
+          includeIpapi: ipapiEnabled,
+          includeIpinfo: ipinfoEnabled
         }
       })
       if (version !== requestVersion.current) return
@@ -572,33 +660,52 @@ const SubnetToolkit = () => {
           ...Object.values(response?.results ?? {}),
           ...Object.values(response?.ipResults ?? {})
         ]
-        const checked = payloads.filter((payload) => payload.data).length
-        const skipped = payloads.filter((payload) => payload.skipped).length
-        const failed = payloads.filter(
-          (payload) => payload.error && !payload.skipped
+        const checked = payloads.filter(
+          (payload) =>
+            payload.data ||
+            (payload.Ipapi && !payload.Ipapi.error) ||
+            (payload.IPinfo && !payload.IPinfo.error)
         ).length
+        const skipped = payloads.filter((payload) => payload.skipped).length
+        const failed = payloads.reduce(
+          (count, payload) =>
+            count +
+            (payload.error && !payload.skipped ? 1 : 0) +
+            (payload.Ipapi?.error ? 1 : 0) +
+            (payload.IPinfo?.error ? 1 : 0),
+          0
+        )
         setMessage(
-          `AbuseIPDB analysis completed: ${checked} checked, ${skipped} skipped, ${failed} failed.`
+          `IP intelligence completed: ${checked} targets enriched, ${skipped} skipped, ${failed} provider failures.`
         )
       }
       await refreshCounter()
     } catch (error) {
       console.error("Subnet workspace check failed:", error)
       if (version === requestVersion.current) {
-        setMessage("Unable to complete the AbuseIPDB analysis.")
+        setMessage("Unable to complete the IP intelligence analysis.")
       }
     } finally {
       if (version === requestVersion.current) setIsLoading(false)
     }
   }
 
-  const formatIpAbuse = (ip: string): string => {
+  const formatIpIntel = (ip: string): string => {
     const payload = ipResults[ip]
     if (!payload) return ""
-    if (payload.error) return `## ${ip} — AbuseIPDB\nStatus: ${payload.error}`
-    const formatted = formatAbuseIPDBData(payload.data)
-    return formatted
-      ? `## ${ip} — AbuseIPDB\n${formatted.replace(/^AbuseIPDB\r?\n/, "")}`
+    const sections = [
+      payload.error
+        ? `AbuseIPDB\n- Status: ${payload.error}`
+        : formatAbuseIPDBData(payload.data),
+      payload.Ipapi?.error
+        ? `IP-API\n- Status: ${payload.Ipapi.error}`
+        : formatIpEnrichment("IP-API", payload.Ipapi),
+      payload.IPinfo?.error
+        ? `IPinfo\n- Status: ${payload.IPinfo.error}`
+        : formatIpEnrichment("IPinfo", payload.IPinfo)
+    ].filter(Boolean)
+    return sections.length > 0
+      ? `## ${ip} — IP intelligence\n${sections.join("\n\n")}`
       : ""
   }
 
@@ -624,7 +731,7 @@ const SubnetToolkit = () => {
     }
     for (const ip of group.members) {
       if (!flaggedOnly || isIpFlagged(ipResults[ip], confidenceMinimum)) {
-        const formatted = formatIpAbuse(ip)
+        const formatted = formatIpIntel(ip)
         if (formatted) sections.push(formatted)
       }
     }
@@ -695,7 +802,7 @@ const SubnetToolkit = () => {
           </h1>
           <p className="text-sm text-socx-muted dark:text-socx-muted-dark">
             Extract IPs and CIDR blocks, calculate complete network details and
-            triage them with AbuseIPDB.
+            triage public IPs with AbuseIPDB, IP-API and IPinfo.
           </p>
         </header>
 
@@ -790,7 +897,9 @@ const SubnetToolkit = () => {
             <div className="space-y-3 rounded-2xl border border-socx-border-light bg-white/80 p-4 dark:border-socx-border-dark dark:bg-socx-panel/50">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-semibold">AbuseIPDB analysis</p>
+                  <p className="text-sm font-semibold">
+                    IP intelligence analysis
+                  </p>
                   <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
                     Reports from the last {LOOKBACK_DAYS} days.
                   </p>
@@ -823,6 +932,46 @@ const SubnetToolkit = () => {
                   />
                 </label>
               ))}
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[
+                  {
+                    label: "IP-API enrichment",
+                    helper: "Free anonymous lookup; enabled by default.",
+                    checked: ipapiEnabled,
+                    disabled: false,
+                    set: setIpapiEnabled
+                  },
+                  {
+                    label: "IPinfo enrichment",
+                    helper: hasIpinfoApiKey
+                      ? "Uses the token and plan configured in Options."
+                      : "Add an IPinfo token in Options to enable it.",
+                    checked: ipinfoEnabled,
+                    disabled: !hasIpinfoApiKey,
+                    set: setIpinfoEnabled
+                  }
+                ].map((provider) => (
+                  <label
+                    key={provider.label}
+                    className={`flex items-start justify-between gap-3 rounded-xl border border-socx-border-light px-3 py-2 text-sm dark:border-socx-border-dark ${provider.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+                    <span>
+                      <span className="block font-semibold">
+                        {provider.label}
+                      </span>
+                      <span className="block text-xs text-socx-muted dark:text-socx-muted-dark">
+                        {provider.helper}
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={provider.checked}
+                      disabled={provider.disabled}
+                      onChange={(event) => provider.set(event.target.checked)}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-socx-border-light text-socx-accent focus:ring-socx-accent"
+                    />
+                  </label>
+                ))}
+              </div>
               <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
                 Free plan: IPv4 /24–/32 and IPv6 /64–/128. Paid mode sends
                 larger ranges and lets AbuseIPDB enforce the limits of your
@@ -881,7 +1030,7 @@ const SubnetToolkit = () => {
               disabled={isLoading || groups.length === 0}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-socx-accent px-4 py-3 text-sm font-semibold text-socx-ink transition hover:bg-socx-accent-strong disabled:cursor-not-allowed disabled:opacity-40">
               <PlayCircleIcon className="h-5 w-5" />
-              {isLoading ? "Checking AbuseIPDB…" : "Run AbuseIPDB analysis"}
+              {isLoading ? "Checking intelligence…" : "Run IP intelligence"}
             </button>
             <div className="grid gap-2 sm:grid-cols-2">
               <button
@@ -1239,6 +1388,14 @@ const SubnetToolkit = () => {
                               payload,
                               confidenceMinimum
                             )
+                            const enrichmentFlagged = [
+                              ...getIpapiFacts(payload?.Ipapi),
+                              ...getIpinfoFacts(payload?.IPinfo)
+                            ].some((fact) => fact.signal)
+                            const hasEnrichment = Boolean(
+                              (payload?.Ipapi && !payload.Ipapi.error) ||
+                              (payload?.IPinfo && !payload.IPinfo.error)
+                            )
                             return (
                               <div
                                 key={ip}
@@ -1248,13 +1405,23 @@ const SubnetToolkit = () => {
                                     {ip}
                                   </span>
                                   <span
-                                    className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${payload?.error ? (payload.skipped ? STATUS_TONE.neutral : STATUS_TONE.error) : flagged ? STATUS_TONE.flagged : data ? STATUS_TONE.clean : STATUS_TONE.neutral}`}>
+                                    className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${payload?.error && !hasEnrichment ? (payload.skipped ? STATUS_TONE.neutral : STATUS_TONE.error) : flagged ? STATUS_TONE.flagged : data || hasEnrichment ? STATUS_TONE.clean : STATUS_TONE.neutral}`}>
                                     {payload?.error
                                       ? payload.skipped
                                         ? "Not checked"
-                                        : "Error"
+                                        : hasEnrichment
+                                          ? "Enriched"
+                                          : "Error"
                                       : flagged
-                                        ? `${Number(data?.abuseConfidenceScore) || 0}% flagged`
+                                        ? enrichmentFlagged &&
+                                          !(
+                                            Number(data?.abuseConfidenceScore) >
+                                            0
+                                          )
+                                          ? "Signal detected"
+                                          : data
+                                            ? `${Number(data.abuseConfidenceScore) || 0}% flagged`
+                                            : "Signal detected"
                                         : data
                                           ? "Clean"
                                           : "Pending"}
@@ -1271,6 +1438,28 @@ const SubnetToolkit = () => {
                                       Show AbuseIPDB details
                                     </summary>
                                     <AbuseDetails data={data} />
+                                  </details>
+                                )}
+                                {payload?.Ipapi && (
+                                  <details className="mt-1">
+                                    <summary className="cursor-pointer text-[11px] font-semibold text-socx-muted hover:text-socx-accent dark:text-socx-muted-dark">
+                                      Show IP-API details
+                                    </summary>
+                                    <EnrichmentDetails
+                                      payload={payload.Ipapi}
+                                      provider="IP-API"
+                                    />
+                                  </details>
+                                )}
+                                {payload?.IPinfo && (
+                                  <details className="mt-1">
+                                    <summary className="cursor-pointer text-[11px] font-semibold text-socx-muted hover:text-socx-accent dark:text-socx-muted-dark">
+                                      Show IPinfo details
+                                    </summary>
+                                    <EnrichmentDetails
+                                      payload={payload.IPinfo}
+                                      provider="IPinfo"
+                                    />
                                   </details>
                                 )}
                               </div>

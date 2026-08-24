@@ -13,6 +13,7 @@ import {
   getNvdCve,
   getVirusTotalSignatureFields
 } from "./intelFormatting"
+import { formatIpEnrichment, getIpinfoFacts } from "./ipEnrichment"
 import {
   formatSmartSelection,
   formatSmartSelectionSnapshot,
@@ -1050,7 +1051,11 @@ export const parseAndFormatResults = (data: any): string => {
   const lines: string[] = []
   console.log("Data:", data)
 
-  const ipIntelSignals = collectIpIntelSignals(data?.Ipapi, data?.ProxyCheck)
+  const ipIntelSignals = collectIpIntelSignals(
+    data?.Ipapi,
+    data?.ProxyCheck,
+    data?.IPinfo
+  )
   console.log("IP Intel Signals:", ipIntelSignals)
 
   if (data?.AbuseIPDB?.data || ipIntelSignals.length > 0) {
@@ -1062,6 +1067,18 @@ export const parseAndFormatResults = (data: any): string => {
       ).replace(/^AbuseIPDB\r?\n/, "")
     )
     lines.push("") // Separazione
+  }
+
+  const enrichmentSections = [
+    data?.Ipapi?.error
+      ? `IP-API\n- Status: ${data.Ipapi.error}`
+      : formatIpEnrichment("IP-API", data?.Ipapi),
+    data?.IPinfo?.error
+      ? `IPinfo\n- Status: ${data.IPinfo.error}`
+      : formatIpEnrichment("IPinfo", data?.IPinfo)
+  ].filter(Boolean)
+  if (enrichmentSections.length > 0) {
+    lines.push(...enrichmentSections, "")
   }
 
   if (data?.VirusTotal?.data) {
@@ -1168,7 +1185,8 @@ const IPAPI_BOOLEAN_FIELDS = [
 
 export const collectIpIntelSignals = (
   ipapiData: any,
-  proxyData: any
+  proxyData: any,
+  ipinfoData?: any
 ): string[] => {
   const signals: string[] = []
 
@@ -1185,6 +1203,10 @@ export const collectIpIntelSignals = (
       signals.push(`VPN Service: ${payload.vpn.service}`)
     }
   }
+
+  getIpinfoFacts(ipinfoData)
+    .filter((fact) => fact.signal)
+    .forEach((fact) => signals.push(`${fact.label}: true`))
 
   if (proxyData && typeof proxyData === "object") {
     let proxyPayload = proxyData

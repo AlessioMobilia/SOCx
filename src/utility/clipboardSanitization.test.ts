@@ -49,6 +49,8 @@ describe("clipboard intelligence sanitization", () => {
     const text = [
       "Minimum address: 198.51.100.1",
       "Maximum address: 198.51.100.254",
+      "- Company domain: provider.example",
+      "- ASN route: 198.51.100.0/24",
       "- Recent report 1 (2026-08-24T10:00:00Z): Scan from bad.example at https://bad.example/a"
     ].join("\n")
 
@@ -56,6 +58,8 @@ describe("clipboard intelligence sanitization", () => {
 
     expect(sanitized).toContain("Minimum address: 198[.]51[.]100[.]1")
     expect(sanitized).toContain("Maximum address: 198[.]51[.]100[.]254")
+    expect(sanitized).toContain("Company domain: provider[.]example")
+    expect(sanitized).toContain("ASN route: 198[.]51[.]100[.]0/24")
     expect(sanitized).toContain("bad[.]example")
     expect(sanitized).toContain("hxxps://bad[.]example/a")
   })

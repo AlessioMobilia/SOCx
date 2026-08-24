@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { BulkCheckSummaryRow } from "./bulk-check.types"
-import { getVerdict, hasFailedLookup } from "./bulk-verdict"
+import { getSeverityLevel, getVerdict, hasFailedLookup } from "./bulk-verdict"
 
 const buildRow = (
   overrides: Partial<BulkCheckSummaryRow> = {}
@@ -90,6 +90,19 @@ describe("getVerdict", () => {
     expect(
       getVerdict(buildRow({ statusKind: "skipped", statusText: "Private IP" }))
     ).toBe("skipped")
+  })
+
+  it("raises IPinfo privacy and hosting signals to suspicious", () => {
+    const entry = buildRow({
+      result: {
+        IPinfo: {
+          is_hosting: true,
+          anonymous: { is_tor: true }
+        }
+      }
+    })
+
+    expect(getSeverityLevel(entry)).toBe("medium")
   })
 })
 

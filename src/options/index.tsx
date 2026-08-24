@@ -36,6 +36,17 @@ import {
 } from "../utility/iocTabs"
 import type { CustomService } from "../utility/iocTypes"
 import {
+  DEFAULT_IPAPI_ENABLED,
+  DEFAULT_IPINFO_ENABLED,
+  IPAPI_API_KEY,
+  IPAPI_ENABLED_KEY,
+  IPINFO_API_KEY,
+  IPINFO_ENABLED_KEY,
+  IPINFO_ENDPOINT_KEY,
+  resolveIpapiPreference,
+  resolveIpinfoPreference
+} from "../utility/ipEnrichment"
+import {
   DEFAULT_QUERY_MENU_ENABLED,
   DEFAULT_QUERY_PALETTE_ENABLED,
   DEFAULT_QUERY_PALETTE_SCOPE,
@@ -55,13 +66,16 @@ const Options = () => {
   const [virusTotalApiKey, setVirusTotalApiKey] = useState("")
   const [abuseIPDBApiKey, setAbuseIPDBApiKey] = useState("")
   const [nvdApiKey, setNvdApiKey] = useState("")
+  const [ipapiApiKey, setIpapiApiKey] = useState("")
+  const [ipinfoApiKey, setIpinfoApiKey] = useState("")
   const [proxyCheckApiKey, setProxyCheckApiKey] = useState("")
   const [selectedServices, setSelectedServices] = useState<{
     [key: string]: string[]
   }>(defaultServices)
   const [customServices, setCustomServices] = useState<CustomService[]>([])
   const [isDarkMode, setIsDarkMode] = useState(true)
-  const [ipapiEnabled, setIpapiEnabled] = useState(false)
+  const [ipapiEnabled, setIpapiEnabled] = useState(DEFAULT_IPAPI_ENABLED)
+  const [ipinfoEnabled, setIpinfoEnabled] = useState(DEFAULT_IPINFO_ENABLED)
   const [proxyCheckEnabled, setProxyCheckEnabled] = useState(false)
   const [floatingButtonsEnabled, setFloatingButtonsEnabled] = useState(true)
   const [servicePageCopyButtonsEnabled, setServicePageCopyButtonsEnabled] =
@@ -87,6 +101,8 @@ const Options = () => {
     vt: 0,
     abuse: 0,
     nvd: 0,
+    ipapi: 0,
+    ipinfo: 0,
     proxy: 0
   })
   const [isClearingApiCache, setIsClearingApiCache] = useState(false)
@@ -114,6 +130,8 @@ const Options = () => {
       vt: `VT_${today}`,
       abuse: `Abuse_${today}`,
       nvd: `NVD_${today}`,
+      ipapi: `IPAPI_${today}`,
+      ipinfo: `IPINFO_${today}`,
       proxy: `PROXYCHECK_${today}`
     }
   }, [])
@@ -121,21 +139,32 @@ const Options = () => {
   const refreshDailyCounters = useCallback(async () => {
     try {
       const keys = getCounterKeys()
-      const [vt, abuse, nvd, proxy] = await Promise.all([
+      const [vt, abuse, nvd, ipapi, ipinfo, proxy] = await Promise.all([
         storage.get<number>(keys.vt),
         storage.get<number>(keys.abuse),
         storage.get<number>(keys.nvd),
+        storage.get<number>(keys.ipapi),
+        storage.get<number>(keys.ipinfo),
         storage.get<number>(keys.proxy)
       ])
       setDailyCounters({
         vt: vt ?? 0,
         abuse: abuse ?? 0,
         nvd: nvd ?? 0,
+        ipapi: ipapi ?? 0,
+        ipinfo: ipinfo ?? 0,
         proxy: proxy ?? 0
       })
     } catch (error) {
       console.warn("Unable to load daily counters:", error)
-      setDailyCounters({ vt: 0, abuse: 0, nvd: 0, proxy: 0 })
+      setDailyCounters({
+        vt: 0,
+        abuse: 0,
+        nvd: 0,
+        ipapi: 0,
+        ipinfo: 0,
+        proxy: 0
+      })
     }
   }, [getCounterKeys])
 
@@ -146,12 +175,15 @@ const Options = () => {
     storage.set("virusTotalApiKey", virusTotalApiKey)
     storage.set("abuseIPDBApiKey", abuseIPDBApiKey)
     storage.set("nvdApiKey", nvdApiKey)
+    storage.set(IPAPI_API_KEY, ipapiApiKey)
+    storage.set(IPINFO_API_KEY, ipinfoApiKey)
     storage.set("proxyCheckApiKey", proxyCheckApiKey)
     console.log("Saving selectedServices:", selectedServices)
     storage.set("selectedServices", selectedServices)
     storage.set("customServices", customServices)
     persistIsDarkMode(isDarkMode)
-    storage.set("ipapiEnrichmentEnabled", ipapiEnabled)
+    storage.set(IPAPI_ENABLED_KEY, ipapiEnabled)
+    storage.set(IPINFO_ENABLED_KEY, ipinfoEnabled)
     storage.set("proxyCheckEnabled", proxyCheckEnabled)
     storage.set(SELECTION_BUTTONS_KEY, floatingButtonsEnabled)
     storage.set(SERVICE_PAGE_COPY_BUTTONS_KEY, servicePageCopyButtonsEnabled)
@@ -165,11 +197,14 @@ const Options = () => {
     virusTotalApiKey,
     abuseIPDBApiKey,
     nvdApiKey,
+    ipapiApiKey,
+    ipinfoApiKey,
     proxyCheckApiKey,
     selectedServices,
     customServices,
     isDarkMode,
     ipapiEnabled,
+    ipinfoEnabled,
     proxyCheckEnabled,
     floatingButtonsEnabled,
     servicePageCopyButtonsEnabled,
@@ -204,6 +239,8 @@ const Options = () => {
         changes[keys.vt] ||
         changes[keys.abuse] ||
         changes[keys.nvd] ||
+        changes[keys.ipapi] ||
+        changes[keys.ipinfo] ||
         changes[keys.proxy]
       ) {
         refreshDailyCounters()
@@ -236,11 +273,14 @@ const Options = () => {
       const vtKey = await storage.get("virusTotalApiKey")
       const abKey = await storage.get("abuseIPDBApiKey")
       const nvdKey = await storage.get("nvdApiKey")
+      const ipapiKey = await storage.get(IPAPI_API_KEY)
+      const ipinfoKey = await storage.get(IPINFO_API_KEY)
       const proxyKey = await storage.get("proxyCheckApiKey")
       const selectedRaw = await storage.get("selectedServices")
       const custom = await storage.get("customServices")
       const theme = await ensureIsDarkMode()
-      const ipapiSetting = await storage.get("ipapiEnrichmentEnabled")
+      const ipapiSetting = await storage.get(IPAPI_ENABLED_KEY)
+      const ipinfoSetting = await storage.get(IPINFO_ENABLED_KEY)
       const proxySetting = await storage.get("proxyCheckEnabled")
       const floatingButtonsSetting = await storage.get(SELECTION_BUTTONS_KEY)
       const servicePageCopyButtonsSetting = await storage.get(
@@ -258,6 +298,8 @@ const Options = () => {
       if (vtKey) setVirusTotalApiKey(vtKey)
       if (abKey) setAbuseIPDBApiKey(abKey)
       if (nvdKey) setNvdApiKey(nvdKey)
+      if (ipapiKey) setIpapiApiKey(ipapiKey)
+      if (ipinfoKey) setIpinfoApiKey(ipinfoKey)
       if (proxyKey) setProxyCheckApiKey(proxyKey)
 
       if (
@@ -280,12 +322,14 @@ const Options = () => {
       const hasProxyKey = Boolean(proxyKey)
       const desiredProxy =
         typeof proxySetting === "boolean" ? proxySetting : hasProxyKey
-      const nextProxyEnabled = desiredProxy && hasProxyKey
-      const persistedIpapi =
-        typeof ipapiSetting === "boolean" ? ipapiSetting : false
-      const nextIpapiEnabled = nextProxyEnabled ? false : persistedIpapi
-      setProxyCheckEnabled(nextProxyEnabled)
-      setIpapiEnabled(nextIpapiEnabled)
+      setProxyCheckEnabled(desiredProxy && hasProxyKey)
+      setIpapiEnabled(resolveIpapiPreference(ipapiSetting))
+      setIpinfoEnabled(
+        resolveIpinfoPreference(
+          ipinfoSetting,
+          Boolean(String(ipinfoKey ?? "").trim())
+        )
+      )
       const shouldShowFloatingButtons = resolveSelectionButtonsPreference(
         floatingButtonsSetting
       )
@@ -329,13 +373,24 @@ const Options = () => {
       label: string,
       url: string,
       headers: HeadersInit,
-      results: string[]
+      results: string[],
+      init: RequestInit = {},
+      inspectJsonError = false
     ) => {
       try {
-        const res = await fetch(url, { headers })
+        const res = await fetch(url, { ...init, headers })
 
         if (res.ok) {
-          results.push(`✅ ${label}: OK`)
+          if (inspectJsonError) {
+            const payload = await res.json()
+            if (payload?.error) {
+              results.push(`❌ ${label}: ${String(payload.error)}`)
+            } else {
+              results.push(`✅ ${label}: OK`)
+            }
+          } else {
+            results.push(`✅ ${label}: OK`)
+          }
         } else {
           switch (res.status) {
             case 400:
@@ -410,6 +465,36 @@ const Options = () => {
       results
     )
 
+    await testFetch(
+      ipapiApiKey ? "IP-API (authenticated)" : "IP-API (anonymous)",
+      ipapiApiKey ? "https://api.ipapi.is/" : "https://api.ipapi.is/?q=8.8.8.8",
+      ipapiApiKey
+        ? { Accept: "application/json", "Content-Type": "application/json" }
+        : { Accept: "application/json" },
+      results,
+      ipapiApiKey
+        ? {
+            method: "POST",
+            body: JSON.stringify({ q: "8.8.8.8", key: ipapiApiKey })
+          }
+        : {},
+      true
+    )
+
+    if (ipinfoApiKey) {
+      await testFetch(
+        "IPinfo",
+        "https://api.ipinfo.io/lite/8.8.8.8",
+        {
+          Accept: "application/json",
+          Authorization: `Bearer ${ipinfoApiKey}`
+        },
+        results
+      )
+    } else {
+      results.push("⚠️ IPinfo: Token not entered")
+    }
+
     if (proxyCheckApiKey) {
       await testFetch(
         "ProxyCheck",
@@ -428,16 +513,21 @@ const Options = () => {
     setProxyCheckApiKey(value)
     const hasKey = Boolean(value)
     setProxyCheckEnabled(hasKey)
-    if (hasKey) {
-      setIpapiEnabled(false)
-    }
   }
 
   const handleIpapiToggle = (value: boolean) => {
     setIpapiEnabled(value)
-    if (value) {
-      setProxyCheckEnabled(false)
-    }
+  }
+
+  const handleIpinfoKeyChange = (value: string) => {
+    setIpinfoApiKey(value)
+    setIpinfoEnabled(Boolean(value.trim()))
+    storage.remove(IPINFO_ENDPOINT_KEY)
+  }
+
+  const handleIpinfoToggle = (value: boolean) => {
+    if (value && !ipinfoApiKey.trim()) return
+    setIpinfoEnabled(value)
   }
 
   const handleProxyCheckToggle = (value: boolean) => {
@@ -445,9 +535,6 @@ const Options = () => {
       return
     }
     setProxyCheckEnabled(value)
-    if (value) {
-      setIpapiEnabled(false)
-    }
   }
 
   const handleFloatingButtonsToggle = (value: boolean) => {
@@ -490,8 +577,11 @@ const Options = () => {
       virusTotalApiKey={virusTotalApiKey}
       abuseIPDBApiKey={abuseIPDBApiKey}
       nvdApiKey={nvdApiKey}
+      ipapiApiKey={ipapiApiKey}
+      ipinfoApiKey={ipinfoApiKey}
       proxyCheckApiKey={proxyCheckApiKey}
       ipapiEnabled={ipapiEnabled}
+      ipinfoEnabled={ipinfoEnabled}
       proxyCheckEnabled={proxyCheckEnabled}
       selectedServices={selectedServices}
       customServices={customServices}
@@ -505,8 +595,11 @@ const Options = () => {
       onVirusTotalApiKeyChange={setVirusTotalApiKey}
       onAbuseIPDBApiKeyChange={setAbuseIPDBApiKey}
       onNvdApiKeyChange={setNvdApiKey}
+      onIpapiApiKeyChange={setIpapiApiKey}
+      onIpinfoApiKeyChange={handleIpinfoKeyChange}
       onProxyCheckApiKeyChange={handleProxyCheckKeyChange}
       onIpapiToggle={handleIpapiToggle}
+      onIpinfoToggle={handleIpinfoToggle}
       onProxyCheckToggle={handleProxyCheckToggle}
       onFloatingButtonsToggle={handleFloatingButtonsToggle}
       onServicePageCopyButtonsToggle={handleServicePageCopyButtonsToggle}

@@ -1,6 +1,11 @@
 import { Storage } from "@plasmohq/storage"
 
 import {
+  IPAPI_API_KEY,
+  IPINFO_API_KEY,
+  IPINFO_ENDPOINT_KEY
+} from "./ipEnrichment"
+import {
   apiRequestCoordinator,
   ApiRequestError,
   type ApiProvider
@@ -254,21 +259,95 @@ export const checkNvdCve = async (ioc: string): Promise<any | null> => {
 // ---------------- IPAPI ----------------
 
 export const checkIpapi = async (ioc: string): Promise<any> => {
-  const url = `https://api.ipapi.is/?q=${encodeURIComponent(ioc)}`
-  return fetchIpapi(url, `ip:${ioc}`)
+  const apiKey = (await storage.get<string>(IPAPI_API_KEY))?.trim()
+  const url = "https://api.ipapi.is/"
+  const payload = apiKey
+    ? await fetchIpapi(url, `ip:${ioc}:authenticated`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ q: ioc, key: apiKey })
+      })
+    : await fetchIpapi(
+        `${url}?q=${encodeURIComponent(ioc)}`,
+        `ip:${ioc}:anonymous`
+      )
+  if (payload?.error) {
+    throw new Error(`IP-API error: ${payload.error}`)
+  }
+  return payload
 }
 
-const fetchIpapi = (url: string, cacheKey: string): Promise<any> =>
+const fetchIpapi = (
+  url: string,
+  cacheKey: string,
+  init: RequestInit = {
+    method: "GET",
+    headers: { Accept: "application/json" }
+  }
+): Promise<any> =>
   fetchProviderJson({
     provider: "IPAPI",
     cacheKey,
     url,
-    init: {
-      method: "GET",
-      headers: { Accept: "application/json" }
-    },
+    init,
     counterName: "IPAPI"
   })
+
+// ---------------- IPINFO ----------------
+
+export const checkIpinfo = async (ioc: string): Promise<any> => {
+  const apiKey = (await storage.get<string>(IPINFO_API_KEY))?.trim()
+  if (!apiKey) {
+    throw new Error("IPinfo API token not found.")
+  }
+
+  const fetchIpinfoEndpoint = (endpoint: "lookup" | "lite") =>
+    fetchProviderJson<any>({
+      provider: "IPinfo",
+      cacheKey: `ip:${ioc}:${endpoint}`,
+      url: `https://api.ipinfo.io/${endpoint}/${encodeURIComponent(ioc)}`,
+      init: {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${apiKey}`
+        }
+      },
+      counterName: "IPINFO"
+    })
+
+  const savedEndpoint = await storage.get<"lookup" | "lite">(
+    IPINFO_ENDPOINT_KEY
+  )
+  let payload: any
+  if (savedEndpoint === "lite") {
+    payload = await fetchIpinfoEndpoint("lite")
+  } else {
+    try {
+      payload = await fetchIpinfoEndpoint("lookup")
+      await storage.set(IPINFO_ENDPOINT_KEY, "lookup")
+    } catch (error) {
+      if (
+        error instanceof ApiRequestError &&
+        (error.status === 403 || error.status === 404)
+      ) {
+        payload = await fetchIpinfoEndpoint("lite")
+        await storage.set(IPINFO_ENDPOINT_KEY, "lite")
+      } else {
+        throw error
+      }
+    }
+  }
+  if (payload?.error) {
+    const detail =
+      payload.error?.message ?? payload.error?.title ?? payload.error
+    throw new Error(`IPinfo error: ${String(detail)}`)
+  }
+  return payload
+}
 
 // ---------------- PROXYCHECK ----------------
 
@@ -354,6 +433,7 @@ export const getDailyCounters = async (): Promise<{
     `Abuse_${today}`,
     `NVD_${today}`,
     `IPAPI_${today}`,
+    `IPINFO_${today}`,
     `PROXYCHECK_${today}`
   ]
 
@@ -363,6 +443,7 @@ export const getDailyCounters = async (): Promise<{
     [keys[1]]: counters[1] || 0,
     [keys[2]]: counters[2] || 0,
     [keys[3]]: counters[3] || 0,
-    [keys[4]]: counters[4] || 0
+    [keys[4]]: counters[4] || 0,
+    [keys[5]]: counters[5] || 0
   }
 }

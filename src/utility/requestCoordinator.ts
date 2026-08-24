@@ -3,7 +3,7 @@ import { Storage } from "@plasmohq/storage"
 import { API_CACHE_TTL_MS, readApiCacheTtlMs } from "./apiCacheConfig"
 
 export type ApiProvider =
-  "VirusTotal" | "AbuseIPDB" | "IPAPI" | "ProxyCheck" | "NVD"
+  "VirusTotal" | "AbuseIPDB" | "IPAPI" | "IPinfo" | "ProxyCheck" | "NVD"
 
 type CacheRecord<T> = {
   expiresAt: number
@@ -43,6 +43,7 @@ const DEFAULT_PROVIDER_INTERVALS: Record<ApiProvider, number> = {
   VirusTotal: 15_000,
   AbuseIPDB: 250,
   IPAPI: 250,
+  IPinfo: 250,
   ProxyCheck: 250,
   NVD: 6_500
 }

@@ -52,8 +52,13 @@ interface BulkCheckUIProps {
   message: string
   results: { [key: string]: any }
   isDarkMode: boolean
+  ipapiEnabled: boolean
+  ipinfoEnabled: boolean
+  hasIpinfoApiKey: boolean
   proxyCheckEnabled: boolean
   onExport: (format: "csv" | "xlsx") => void
+  onIpapiToggle: (value: boolean) => void
+  onIpinfoToggle: (value: boolean) => void
   onProxyCheckToggle: (value: boolean) => void
   iocTypeSummary: { type: string; count: number }[]
   ignoredTypes: string[]
@@ -63,6 +68,8 @@ interface BulkCheckUIProps {
     vt: number
     abuse: number
     nvd: number
+    ipapi: number
+    ipinfo: number
     proxy: number
   }
   iocSummaries: BulkCheckSummaryRow[]
@@ -340,6 +347,7 @@ const buildQuickFacts = (entry: BulkCheckSummaryRow): QuickFact[] => {
   const nvdCve = getNvdCve(nvdData)
   const nvdCvss = getNvdCvss(nvdData)
   const ipapiData = entry.result?.Ipapi?.data ?? entry.result?.Ipapi
+  const ipinfoData = entry.result?.IPinfo?.data ?? entry.result?.IPinfo
   const { proxyPayload, proxyDetections } = extractProxyCheckDetails(entry)
 
   const addFact = (
@@ -404,9 +412,20 @@ const buildQuickFacts = (entry: BulkCheckSummaryRow): QuickFact[] => {
 
   addFact(
     "Country",
-    abuseData?.countryCode ?? ipapiData?.country_code ?? ipapiData?.country
+    abuseData?.countryCode ??
+      ipapiData?.location?.country_code ??
+      ipapiData?.country_code ??
+      ipapiData?.country ??
+      ipinfoData?.geo?.country_code ??
+      ipinfoData?.geo?.country
   )
-  addFact("ISP", abuseData?.isp ?? ipapiData?.isp)
+  addFact(
+    "ISP",
+    abuseData?.isp ??
+      ipapiData?.company?.name ??
+      ipapiData?.company_name ??
+      ipinfoData?.as?.name
+  )
   addFact(
     "Domain",
     abuseData?.domain ??
@@ -418,12 +437,17 @@ const buildQuickFacts = (entry: BulkCheckSummaryRow): QuickFact[] => {
   const vpnService =
     ipapiData?.vpn?.service ??
     (ipapiData?.is_vpn === true ? "Detected" : null) ??
+    (ipinfoData?.anonymous?.is_vpn === true ? "Detected" : null) ??
     (proxyDetections?.vpn === true ? "Detected" : null)
   if (vpnService) {
     addFact("VPN", vpnService, { tone: "warning" })
   }
 
-  if (ipapiData?.is_tor === true || proxyDetections?.tor === true) {
+  if (
+    ipapiData?.is_tor === true ||
+    ipinfoData?.anonymous?.is_tor === true ||
+    proxyDetections?.tor === true
+  ) {
     addFact("TOR", "Detected", { tone: "warning" })
   }
 
@@ -472,8 +496,13 @@ const BulkCheckUI: React.FC<BulkCheckUIProps> = ({
   isLoading,
   message,
   results,
+  ipapiEnabled,
+  ipinfoEnabled,
+  hasIpinfoApiKey,
   proxyCheckEnabled,
   onExport,
+  onIpapiToggle,
+  onIpinfoToggle,
   onProxyCheckToggle,
   iocTypeSummary,
   ignoredTypes,
@@ -645,11 +674,13 @@ const BulkCheckUI: React.FC<BulkCheckUIProps> = ({
               <p className="text-xs font-semibold uppercase tracking-[0.3em] text-socx-muted dark:text-socx-muted-dark">
                 Daily counters
               </p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-4">
+              <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
                 {[
                   { label: "VirusTotal", value: dailyCounters.vt },
                   { label: "AbuseIPDB", value: dailyCounters.abuse },
                   { label: "NVD", value: dailyCounters.nvd },
+                  { label: "IP-API", value: dailyCounters.ipapi },
+                  { label: "IPinfo", value: dailyCounters.ipinfo },
                   { label: "ProxyCheck", value: dailyCounters.proxy }
                 ].map((counter) => (
                   <div
@@ -680,29 +711,70 @@ const BulkCheckUI: React.FC<BulkCheckUIProps> = ({
               />
             </div>
 
-            <div className="rounded-2xl border border-socx-border-light bg-white/80 p-4 dark:border-socx-border-dark dark:bg-socx-panel/50">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold">ProxyCheck enrichment</p>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={proxyCheckEnabled}
-                  onClick={() => onProxyCheckToggle(!proxyCheckEnabled)}
-                  className={`relative inline-flex h-7 w-12 items-center rounded-full border transition ${
-                    proxyCheckEnabled
-                      ? "border-socx-accent bg-socx-accent/80"
-                      : "border-socx-border-light bg-white dark:border-socx-border-dark dark:bg-socx-panel"
-                  }`}>
-                  <span
-                    className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${
-                      proxyCheckEnabled ? "translate-x-5" : "translate-x-1"
-                    }`}
-                  />
-                </button>
+            <div className="space-y-3 rounded-2xl border border-socx-border-light bg-white/80 p-4 dark:border-socx-border-dark dark:bg-socx-panel/50">
+              <div>
+                <p className="text-sm font-semibold">IP enrichments</p>
+                <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
+                  Applied only to public IP addresses. Provider errors remain
+                  isolated from the other checks.
+                </p>
               </div>
-              <p className="mt-1 text-xs text-socx-muted dark:text-socx-muted-dark">
-                ProxyCheck adds VPN/proxy classification to Abuse lookups.
-              </p>
+              {[
+                {
+                  label: "IP-API",
+                  helper:
+                    "Free anonymous lookup; optional key configured in Options.",
+                  enabled: ipapiEnabled,
+                  disabled: false,
+                  toggle: onIpapiToggle
+                },
+                {
+                  label: "IPinfo",
+                  helper: hasIpinfoApiKey
+                    ? "Uses the IPinfo token and plan configured in Options."
+                    : "Add an IPinfo token in Options to enable this provider.",
+                  enabled: ipinfoEnabled,
+                  disabled: !hasIpinfoApiKey,
+                  toggle: onIpinfoToggle
+                },
+                {
+                  label: "ProxyCheck",
+                  helper:
+                    "Adds VPN/proxy classification with its configured key.",
+                  enabled: proxyCheckEnabled,
+                  disabled: false,
+                  toggle: onProxyCheckToggle
+                }
+              ].map((provider) => (
+                <div
+                  key={provider.label}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-socx-border-light px-3 py-2 dark:border-socx-border-dark">
+                  <div>
+                    <p className="text-sm font-semibold">{provider.label}</p>
+                    <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
+                      {provider.helper}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label={`Enable ${provider.label} enrichment`}
+                    aria-checked={provider.enabled}
+                    disabled={provider.disabled}
+                    onClick={() => provider.toggle(!provider.enabled)}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition ${
+                      provider.enabled
+                        ? "border-socx-accent bg-socx-accent/80"
+                        : "border-socx-border-light bg-white dark:border-socx-border-dark dark:bg-socx-panel"
+                    } ${provider.disabled ? "cursor-not-allowed opacity-40" : ""}`}>
+                    <span
+                      className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${
+                        provider.enabled ? "translate-x-5" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+              ))}
             </div>
 
             <div className="flex flex-col gap-2">
