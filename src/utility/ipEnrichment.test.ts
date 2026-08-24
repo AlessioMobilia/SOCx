@@ -48,11 +48,7 @@ describe("IP enrichment providers", () => {
       value: "Yes",
       signal: true
     })
-    expect(facts).toContainEqual({
-      label: "VPN",
-      value: "No",
-      signal: false
-    })
+    expect(facts).not.toContainEqual(expect.objectContaining({ label: "VPN" }))
     expect(formatIpEnrichment("IP-API", { ip: "8.8.8.8" })).toContain(
       "IP: 8.8.8.8"
     )
@@ -78,6 +74,27 @@ describe("IP enrichment providers", () => {
       signal: true
     })
     expect(formatIpEnrichment("IPinfo", { ip: "1.1.1.1" })).toContain("IPinfo")
+  })
+
+  it("omits negative risk flags but keeps descriptive booleans", () => {
+    const ipapiFacts = getIpapiFacts({
+      is_bogon: false,
+      is_datacenter: false,
+      is_tor: false,
+      is_proxy: false,
+      is_vpn: false,
+      is_abuser: false,
+      is_mobile: false
+    })
+    expect(ipapiFacts.map((fact) => fact.label)).toEqual(["Mobile"])
+    expect(ipapiFacts[0].value).toBe("No")
+
+    const ipinfoFacts = getIpinfoFacts({
+      is_anonymous: false,
+      is_hosting: false,
+      anonymous: { is_proxy: false, is_tor: false, is_vpn: false }
+    })
+    expect(ipinfoFacts).toEqual([])
   })
 
   it("normalizes the flat IPinfo Lite schema", () => {

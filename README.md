@@ -81,6 +81,8 @@ You can install SOCx directly from your browser’s official store:
   **Quick facts** presentation in both analysis workspaces, clipboard actions
   and the single-table CSV/XLSX exports. Provider failures remain inline in
   that report and do not discard successful results from the other engines.
+  Boolean risk flags such as bogon, datacenter, TOR, proxy, VPN, hosting and
+  compromised are included only when detected.
 
 - 💾 **Complete settings backup**
   Extension Settings can export and restore a versioned JSON backup containing

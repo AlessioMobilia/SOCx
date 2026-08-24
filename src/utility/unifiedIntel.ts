@@ -71,6 +71,7 @@ const proxyFacts = (payload: any): UnifiedIntelFact[] => {
       value === true ||
       value === 1 ||
       /^(?:true|yes|detected|1)$/i.test(clean(value))
+    if (isSignal && !affirmative) return []
     return [
       {
         label,
@@ -80,7 +81,7 @@ const proxyFacts = (payload: any): UnifiedIntelFact[] => {
               ? "Detected"
               : "Not detected"
             : clean(value),
-        tone: isSignal ? (affirmative ? "warning" : "success") : "neutral",
+        tone: isSignal ? "warning" : "neutral",
         source: "ProxyCheck"
       } satisfies UnifiedIntelFact
     ]

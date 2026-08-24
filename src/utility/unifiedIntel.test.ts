@@ -51,6 +51,32 @@ describe("unified intelligence report", () => {
     expect(report).toContain("IPinfo status:")
   })
 
+  it("shows ProxyCheck risk flags only when detected", () => {
+    const negativeReport = formatUnifiedIntelReport({
+      ProxyCheck: {
+        proxy: false,
+        detections: {
+          vpn: false,
+          tor: false,
+          hosting: false,
+          anonymous: false,
+          compromised: false
+        }
+      }
+    })
+    expect(negativeReport).toBe("")
+
+    const positiveReport = formatUnifiedIntelReport({
+      ProxyCheck: {
+        proxy: true,
+        detections: { vpn: true, tor: false }
+      }
+    })
+    expect(positiveReport).toContain("Proxy: Detected")
+    expect(positiveReport).toContain("VPN:   Detected")
+    expect(positiveReport).not.toContain("TOR:")
+  })
+
   it("builds one export table instead of provider-specific tables", () => {
     const table = buildUnifiedExportTable({
       "8.8.8.8": {

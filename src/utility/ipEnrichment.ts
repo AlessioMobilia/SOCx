@@ -47,7 +47,7 @@ const booleanFact = (
   value: unknown,
   signal = false
 ): IpEnrichmentFact | null =>
-  typeof value === "boolean"
+  typeof value === "boolean" && (!signal || value)
     ? { label, value: value ? "Yes" : "No", signal: signal && value }
     : null
 

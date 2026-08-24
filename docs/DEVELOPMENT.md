@@ -356,7 +356,9 @@ Run this matrix on all three browsers before a release:
    active form. Provider-specific detail cards must not reappear: the familiar
    **Raw intel** panel contains the complete shared report and one compact
    **Quick facts** list provides its summary without splitting fields into a
-   card grid. Include lowercase and uppercase duplicate CVEs;
+   card grid. Negative boolean risk flags from IP-API, IPinfo and ProxyCheck
+   must be omitted; positive detections must remain visible. Include lowercase
+   and uppercase duplicate CVEs;
    confirm they normalize to one identifier, auto-select NVD, and expose CVSS,
    CWE, affected products, references, and CISA KEV fields only when present.
 7. Test the unified IP/subnet workspace with standalone and mixed IPv4/IPv6
