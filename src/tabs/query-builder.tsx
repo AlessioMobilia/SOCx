@@ -36,15 +36,42 @@ import { ensureIsDarkMode, persistIsDarkMode } from "../utility/theme"
 import { extractIOCs, identifyIOC } from "../utility/utils"
 
 const card =
-  "rounded-socx-lg border border-socx-border-light bg-white/90 p-5 dark:border-socx-border-dark dark:bg-socx-night-soft/80"
+  "rounded-lg border border-socx-border-light bg-white/90 p-5 dark:border-socx-border-dark dark:bg-socx-night-soft/80"
 const label =
-  "text-xs font-semibold uppercase tracking-[0.3em] text-socx-muted dark:text-socx-muted-dark"
+  "text-xs font-semibold uppercase text-socx-muted dark:text-socx-muted-dark"
 const input =
   "w-full rounded-lg border border-socx-border-light bg-white/90 px-3 py-2 text-sm text-socx-ink outline-none transition focus:border-socx-accent focus:ring-2 focus:ring-socx-accent/40 dark:border-socx-border-dark dark:bg-socx-panel/60 dark:text-white"
 const button =
-  "inline-flex items-center justify-center gap-2 rounded-full border border-socx-border-light px-4 py-2 text-sm font-semibold text-socx-ink transition hover:border-socx-accent hover:text-socx-accent disabled:cursor-not-allowed disabled:opacity-40 dark:border-socx-border-dark dark:text-white"
+  "inline-flex items-center justify-center gap-2 rounded-md border border-socx-border-light px-3 py-2 text-sm font-semibold text-socx-ink transition hover:border-socx-accent hover:text-socx-accent disabled:cursor-not-allowed disabled:opacity-40 dark:border-socx-border-dark dark:text-white"
 const primaryButton =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-socx-accent px-4 py-2 text-sm font-semibold text-socx-ink transition hover:bg-socx-accent-strong disabled:cursor-not-allowed disabled:opacity-50"
+  "inline-flex items-center justify-center gap-2 rounded-md bg-socx-accent px-4 py-2 text-sm font-semibold text-socx-ink transition hover:bg-socx-accent-strong disabled:cursor-not-allowed disabled:opacity-50"
+
+const FormField = ({
+  label,
+  detail,
+  required = false,
+  children
+}: {
+  label: string
+  detail?: string
+  required?: boolean
+  children: React.ReactNode
+}) => (
+  <label className="flex min-w-0 flex-col gap-1.5">
+    <span className="flex items-baseline justify-between gap-2 text-xs font-semibold">
+      <span>
+        {label}
+        {required && <span className="text-socx-danger"> *</span>}
+      </span>
+      {detail && (
+        <span className="text-right text-[11px] font-normal text-socx-muted dark:text-socx-muted-dark">
+          {detail}
+        </span>
+      )}
+    </span>
+    {children}
+  </label>
+)
 
 const SAMPLE_INDICATORS = "203.0.113.10\nevil.example.com\n" + "a".repeat(64)
 
@@ -316,76 +343,118 @@ const QueryBuilder = () => {
         </header>
 
         {message && (
-          <div className="rounded-socx-lg border border-socx-border-light bg-socx-cloud-soft/60 px-4 py-3 text-sm dark:border-socx-border-dark dark:bg-socx-panel/50">
+          <div
+            role="status"
+            className="rounded-lg border border-socx-border-light bg-socx-cloud-soft/60 px-4 py-3 text-sm dark:border-socx-border-dark dark:bg-socx-panel/50">
             {message}
           </div>
         )}
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <section className={`${card} space-y-3`}>
-            <p className={label}>Template</p>
+          <section className={`${card} space-y-5`}>
+            <div>
+              <p className={label}>Query definition</p>
+              <h2 className="mt-1 text-lg font-semibold">
+                {editingId ? "Edit query" : "Create a query"}
+              </h2>
+            </div>
 
-            <input
-              className={input}
-              placeholder="Name — the question it answers"
-              value={draft.name}
-              onChange={(event) =>
-                setDraft({ ...draft, name: event.target.value })
-              }
-            />
-            <input
-              className={input}
-              placeholder="Description shown in the palette"
-              value={draft.description ?? ""}
-              onChange={(event) =>
-                setDraft({ ...draft, description: event.target.value })
-              }
-            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <FormField
+                  label="Query name"
+                  detail="Shown in the library"
+                  required>
+                  <input
+                    className={input}
+                    placeholder="Suspicious PowerShell activity"
+                    value={draft.name}
+                    onChange={(event) =>
+                      setDraft((previous) => ({
+                        ...previous,
+                        name: event.target.value
+                      }))
+                    }
+                  />
+                </FormField>
+              </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <select
-                className={input}
-                value={draft.kind}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    kind: event.target.value as PackKind,
-                    byType:
-                      event.target.value === "standard" ? {} : draft.byType
-                  })
-                }>
-                <option value="ioc">Needs indicators</option>
-                <option value="standard">Standard query</option>
-              </select>
+              <div className="sm:col-span-2">
+                <FormField label="Description" detail="Optional">
+                  <input
+                    className={input}
+                    placeholder="What this query finds"
+                    value={draft.description ?? ""}
+                    onChange={(event) =>
+                      setDraft((previous) => ({
+                        ...previous,
+                        description: event.target.value
+                      }))
+                    }
+                  />
+                </FormField>
+              </div>
 
-              <select
-                className={input}
-                value={draft.dialect}
-                onChange={(event) =>
-                  setDraft({ ...draft, dialect: event.target.value })
-                }>
-                {BUNDLED_DIALECTS.map((dialect) => (
-                  <option key={dialect.id} value={dialect.id}>
-                    {dialect.label}
-                  </option>
-                ))}
-              </select>
+              <FormField label="Query type">
+                <select
+                  className={input}
+                  value={draft.kind}
+                  onChange={(event) =>
+                    setDraft((previous) => ({
+                      ...previous,
+                      kind: event.target.value as PackKind,
+                      byType:
+                        event.target.value === "standard" ? {} : previous.byType
+                    }))
+                  }>
+                  <option value="ioc">Indicator query</option>
+                  <option value="standard">Standalone query</option>
+                </select>
+              </FormField>
 
-              <input
-                className={input}
-                placeholder="group/subgroup"
-                value={draft.group ?? ""}
-                onChange={(event) =>
-                  setDraft({ ...draft, group: event.target.value })
-                }
-              />
+              <FormField label="Query language">
+                <select
+                  className={input}
+                  value={draft.dialect}
+                  onChange={(event) =>
+                    setDraft((previous) => ({
+                      ...previous,
+                      dialect: event.target.value
+                    }))
+                  }>
+                  {BUNDLED_DIALECTS.map((dialect) => (
+                    <option key={dialect.id} value={dialect.id}>
+                      {dialect.label}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <div className="sm:col-span-2">
+                <FormField label="Library group" detail="Optional">
+                  <input
+                    className={input}
+                    placeholder="endpoint/powershell"
+                    value={draft.group ?? ""}
+                    onChange={(event) =>
+                      setDraft((previous) => ({
+                        ...previous,
+                        group: event.target.value
+                      }))
+                    }
+                  />
+                </FormField>
+              </div>
             </div>
 
             {draft.kind === "ioc" && (
-              <div className="space-y-2 rounded-xl border border-socx-border-light p-3 dark:border-socx-border-dark">
-                <p className="text-xs font-semibold">
-                  Where each indicator type lives
-                </p>
+              <div className="space-y-3 border-t border-socx-border-light pt-5 dark:border-socx-border-dark">
+                <div>
+                  <p className="text-sm font-semibold">Indicator bindings</p>
+                  <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
+                    Select the IOC types accepted by this query.
+                  </p>
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {BINDABLE_IOC_TYPES.map((type) => (
                     <button
@@ -396,55 +465,71 @@ const QueryBuilder = () => {
                         draft.byType?.[type]
                           ? "socx-chip-active"
                           : "border-socx-border-light bg-white/90 dark:border-socx-border-dark dark:bg-socx-panel/40"
-                      }`}>
+                      }`}
+                      aria-pressed={Boolean(draft.byType?.[type])}>
                       {type}
                     </button>
                   ))}
                 </div>
-                {Object.keys(draft.byType ?? {}).map((rawType) => {
-                  const type = rawType as BindableIocType
-                  const binding = draft.byType?.[type] ?? {}
-                  return (
-                    <div key={type} className="grid gap-2 sm:grid-cols-4">
-                      <span className="self-center text-xs font-semibold">
-                        {type}
-                      </span>
-                      <input
-                        className={input}
-                        placeholder="field"
-                        value={binding.field ?? ""}
-                        onChange={(event) =>
-                          setBinding(type, "field", event.target.value)
-                        }
-                      />
-                      <input
-                        className={input}
-                        placeholder="operator"
-                        value={binding.op ?? ""}
-                        onChange={(event) =>
-                          setBinding(type, "op", event.target.value)
-                        }
-                      />
-                      <input
-                        className={input}
-                        placeholder="table (optional)"
-                        value={binding.table ?? ""}
-                        onChange={(event) =>
-                          setBinding(type, "table", event.target.value)
-                        }
-                      />
-                    </div>
-                  )
-                })}
+                {Object.keys(draft.byType ?? {}).length > 0 && (
+                  <div className="overflow-hidden rounded-lg border border-socx-border-light dark:border-socx-border-dark">
+                    {Object.keys(draft.byType ?? {}).map((rawType) => {
+                      const type = rawType as BindableIocType
+                      const binding = draft.byType?.[type] ?? {}
+                      return (
+                        <div
+                          key={type}
+                          className="grid gap-3 border-b border-socx-border-light p-3 last:border-b-0 dark:border-socx-border-dark sm:grid-cols-[7rem_1fr_1fr_1fr]">
+                          <div>
+                            <span className="text-[11px] text-socx-muted dark:text-socx-muted-dark">
+                              IOC type
+                            </span>
+                            <p className="text-sm font-semibold">{type}</p>
+                          </div>
+                          <FormField label="Field">
+                            <input
+                              className={input}
+                              placeholder="RemoteIP"
+                              value={binding.field ?? ""}
+                              onChange={(event) =>
+                                setBinding(type, "field", event.target.value)
+                              }
+                            />
+                          </FormField>
+                          <FormField label="Operator">
+                            <input
+                              className={input}
+                              placeholder="in"
+                              value={binding.op ?? ""}
+                              onChange={(event) =>
+                                setBinding(type, "op", event.target.value)
+                              }
+                            />
+                          </FormField>
+                          <FormField label="Table" detail="Optional">
+                            <input
+                              className={input}
+                              placeholder="DeviceNetworkEvents"
+                              value={binding.table ?? ""}
+                              onChange={(event) =>
+                                setBinding(type, "table", event.target.value)
+                              }
+                            />
+                          </FormField>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
-            <div className="space-y-2 rounded-xl border border-socx-border-light p-3 dark:border-socx-border-dark">
+            <div className="space-y-3 border-t border-socx-border-light pt-5 dark:border-socx-border-dark">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold">Template variables</p>
-                  <p className="text-[11px] text-socx-muted dark:text-socx-muted-dark">
-                    Optional values rendered through {"{{var:id}}"}.
+                  <p className="text-sm font-semibold">Query variables</p>
+                  <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
+                    Optional inputs referenced as {"{{var:id}}"}.
                   </p>
                 </div>
                 <button type="button" className={button} onClick={addVariable}>
@@ -454,115 +539,143 @@ const QueryBuilder = () => {
               </div>
               {(draft.variables ?? []).map((variable, index) => (
                 <div
-                  key={`${variable.id}-${index}`}
-                  className="grid gap-2 sm:grid-cols-6">
-                  <input
-                    className={input}
-                    placeholder="id"
-                    value={variable.id}
-                    onChange={(event) =>
-                      updateVariable(index, { id: event.target.value })
-                    }
-                  />
-                  <input
-                    className={input}
-                    placeholder="label"
-                    value={variable.label}
-                    onChange={(event) =>
-                      updateVariable(index, { label: event.target.value })
-                    }
-                  />
-                  <select
-                    className={input}
-                    aria-label={`Input type for ${variable.label}`}
-                    value={variable.type ?? "text"}
-                    onChange={(event) => {
-                      if (event.target.value === "checkbox") {
-                        updateVariable(index, {
-                          type: "checkbox",
-                          default:
-                            variable.default === "true" ||
-                            variable.default === "false"
-                              ? variable.default
-                              : "false",
-                          options: undefined
-                        })
-                      } else {
-                        updateVariable(index, { type: undefined })
-                      }
-                    }}>
-                    <option value="text">Text / select</option>
-                    <option value="checkbox">Checkbox</option>
-                  </select>
-                  {variable.type === "checkbox" ? (
-                    <select
-                      className={input}
-                      aria-label={`Default value for ${variable.label}`}
-                      value={variable.default ?? "false"}
-                      onChange={(event) =>
-                        updateVariable(index, { default: event.target.value })
+                  key={index}
+                  className="rounded-lg border border-socx-border-light p-3 dark:border-socx-border-dark">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold">
+                      Variable {index + 1}
+                    </p>
+                    <button
+                      type="button"
+                      className="rounded-md p-2 text-socx-danger transition hover:bg-rose-500/10 focus:outline-none focus:ring-2 focus:ring-socx-accent/40"
+                      title={`Remove variable ${index + 1}`}
+                      aria-label={`Remove variable ${index + 1}`}
+                      onClick={() =>
+                        setDraft((previous) => ({
+                          ...previous,
+                          variables: (previous.variables ?? []).filter(
+                            (_entry, variableIndex) => variableIndex !== index
+                          )
+                        }))
                       }>
-                      <option value="false">Default off</option>
-                      <option value="true">Default on</option>
-                    </select>
-                  ) : (
-                    <input
-                      className={input}
-                      placeholder="default"
-                      value={variable.default ?? ""}
-                      onChange={(event) =>
-                        updateVariable(index, {
-                          default: event.target.value || undefined
-                        })
-                      }
-                    />
-                  )}
-                  <input
-                    className={input}
-                    placeholder="options, comma separated"
-                    disabled={variable.type === "checkbox"}
-                    value={
-                      variable.type === "checkbox"
-                        ? ""
-                        : (variable.options ?? []).join(", ")
-                    }
-                    onChange={(event) =>
-                      updateVariable(index, {
-                        options: event.target.value
-                          .split(",")
-                          .map((option) => option.trim())
-                          .filter(Boolean)
-                      })
-                    }
-                  />
-                  <button
-                    type="button"
-                    className={`${button} text-socx-danger`}
-                    onClick={() =>
-                      setDraft((previous) => ({
-                        ...previous,
-                        variables: (previous.variables ?? []).filter(
-                          (_entry, variableIndex) => variableIndex !== index
-                        )
-                      }))
-                    }>
-                    <TrashIcon className="h-4 w-4" />
-                    Remove
-                  </button>
+                      <TrashIcon className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <FormField
+                      label="Variable ID"
+                      detail="Used in the query"
+                      required>
+                      <input
+                        className={input}
+                        placeholder="time-range"
+                        value={variable.id}
+                        onChange={(event) =>
+                          updateVariable(index, { id: event.target.value })
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Display label" required>
+                      <input
+                        className={input}
+                        placeholder="Time range"
+                        value={variable.label}
+                        onChange={(event) =>
+                          updateVariable(index, { label: event.target.value })
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Input control">
+                      <select
+                        className={input}
+                        value={variable.type ?? "text"}
+                        onChange={(event) => {
+                          if (event.target.value === "checkbox") {
+                            updateVariable(index, {
+                              type: "checkbox",
+                              default:
+                                variable.default === "true" ||
+                                variable.default === "false"
+                                  ? variable.default
+                                  : "false",
+                              options: undefined
+                            })
+                          } else {
+                            updateVariable(index, { type: undefined })
+                          }
+                        }}>
+                        <option value="text">Text or option list</option>
+                        <option value="checkbox">On / off</option>
+                      </select>
+                    </FormField>
+                    <FormField label="Default value" detail="Optional">
+                      {variable.type === "checkbox" ? (
+                        <select
+                          className={input}
+                          value={variable.default ?? "false"}
+                          onChange={(event) =>
+                            updateVariable(index, {
+                              default: event.target.value
+                            })
+                          }>
+                          <option value="false">Off</option>
+                          <option value="true">On</option>
+                        </select>
+                      ) : (
+                        <input
+                          className={input}
+                          placeholder="24h"
+                          value={variable.default ?? ""}
+                          onChange={(event) =>
+                            updateVariable(index, {
+                              default: event.target.value || undefined
+                            })
+                          }
+                        />
+                      )}
+                    </FormField>
+                    {variable.type !== "checkbox" && (
+                      <div className="sm:col-span-2">
+                        <FormField
+                          label="Allowed options"
+                          detail="Comma separated; optional">
+                          <input
+                            className={input}
+                            placeholder="1h, 24h, 7d"
+                            value={(variable.options ?? []).join(", ")}
+                            onChange={(event) =>
+                              updateVariable(index, {
+                                options: event.target.value
+                                  .split(",")
+                                  .map((option) => option.trim())
+                                  .filter(Boolean)
+                              })
+                            }
+                          />
+                        </FormField>
+                      </div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
 
-            <textarea
-              className={`${input} socx-scroll h-48 font-mono text-xs`}
-              placeholder={
-                "Query body. Use {{iocs}}, {{field}}, {{op}}, {{table}}, {{var:name}}"
-              }
-              value={draft.body}
-              onChange={(event) =>
-                setDraft({ ...draft, body: event.target.value })
-              }
-            />
+            <FormField
+              label="Query body"
+              detail="{{iocs}}, {{field}}, {{op}}, {{table}}, {{var:id}}"
+              required>
+              <textarea
+                className={`${input} socx-scroll h-48 resize-y font-mono text-xs`}
+                placeholder="DeviceNetworkEvents | where RemoteIP {{op}} ({{iocs}})"
+                value={draft.body}
+                onChange={(event) =>
+                  setDraft((previous) => ({
+                    ...previous,
+                    body: event.target.value
+                  }))
+                }
+              />
+            </FormField>
 
             <div className="flex flex-wrap gap-2">
               <button
@@ -584,19 +697,25 @@ const QueryBuilder = () => {
             </div>
           </section>
 
-          <section className={`${card} space-y-3`}>
-            <p className={label}>Preview</p>
-            <textarea
-              className={`${input} socx-scroll h-24 font-mono text-xs`}
-              value={sampleText}
-              onChange={(event) => setSampleText(event.target.value)}
-            />
+          <section
+            className={`${card} space-y-3 lg:sticky lg:top-6 lg:self-start`}>
+            <div>
+              <p className={label}>Live preview</p>
+              <h2 className="mt-1 text-lg font-semibold">Rendered query</h2>
+            </div>
+            <FormField label="Sample indicators">
+              <textarea
+                className={`${input} socx-scroll h-24 resize-y font-mono text-xs`}
+                value={sampleText}
+                onChange={(event) => setSampleText(event.target.value)}
+              />
+            </FormField>
             <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
               {sampleIndicators.length} sample indicators detected
             </p>
 
             {preview.errors.length > 0 && (
-              <ul className="space-y-1 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+              <ul className="space-y-1 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
                 {preview.errors.map((error) => (
                   <li key={error}>{error}</li>
                 ))}
@@ -604,13 +723,13 @@ const QueryBuilder = () => {
             )}
 
             {preview.queries.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-socx-border-light px-3 py-4 text-xs text-socx-muted dark:border-socx-border-dark dark:text-socx-muted-dark">
+              <p className="rounded-lg border border-dashed border-socx-border-light px-3 py-4 text-xs text-socx-muted dark:border-socx-border-dark dark:text-socx-muted-dark">
                 Fill in a name and a body to see the rendered query.
               </p>
             ) : (
               preview.queries.map((query, index) => (
                 <div key={index} className="space-y-2">
-                  <pre className="socx-scroll whitespace-pre-wrap break-words rounded-xl bg-socx-cloud-soft/70 p-3 text-[11px] dark:bg-socx-panel/70">
+                  <pre className="socx-scroll whitespace-pre-wrap break-words rounded-lg bg-socx-cloud-soft/70 p-3 text-[11px] dark:bg-socx-panel/70">
                     {query}
                   </pre>
                   <button
@@ -665,7 +784,7 @@ const QueryBuilder = () => {
           </div>
 
           {library.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-socx-border-light px-3 py-4 text-xs text-socx-muted dark:border-socx-border-dark dark:text-socx-muted-dark">
+            <p className="rounded-lg border border-dashed border-socx-border-light px-3 py-4 text-xs text-socx-muted dark:border-socx-border-dark dark:text-socx-muted-dark">
               Nothing saved yet. Templates saved here show up in the palette
               alongside the community packs.
             </p>
@@ -674,7 +793,7 @@ const QueryBuilder = () => {
               {library.map((template) => (
                 <div
                   key={template.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-socx-border-light px-3 py-2 dark:border-socx-border-dark">
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-socx-border-light px-3 py-2 dark:border-socx-border-dark">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold">{template.name}</p>
                     <p className="text-[11px] uppercase tracking-[0.2em] text-socx-muted dark:text-socx-muted-dark">
