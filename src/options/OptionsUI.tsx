@@ -33,6 +33,7 @@ interface OptionsUIProps {
   ipapiApiKey: string
   ipinfoApiKey: string
   proxyCheckApiKey: string
+  abuseIPDBPaidPlan: boolean
   ipapiEnabled: boolean
   ipinfoEnabled: boolean
   proxyCheckEnabled: boolean
@@ -51,6 +52,7 @@ interface OptionsUIProps {
   onIpapiApiKeyChange: (val: string) => void
   onIpinfoApiKeyChange: (val: string) => void
   onProxyCheckApiKeyChange: (val: string) => void
+  onAbuseIPDBPaidPlanChange: (value: boolean) => void
   onIpapiToggle: (value: boolean) => void
   onIpinfoToggle: (value: boolean) => void
   onProxyCheckToggle: (value: boolean) => void
@@ -103,6 +105,7 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
   ipapiApiKey,
   ipinfoApiKey,
   proxyCheckApiKey,
+  abuseIPDBPaidPlan,
   ipapiEnabled,
   ipinfoEnabled,
   proxyCheckEnabled,
@@ -121,6 +124,7 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
   onIpapiApiKeyChange,
   onIpinfoApiKeyChange,
   onProxyCheckApiKeyChange,
+  onAbuseIPDBPaidPlanChange,
   onIpapiToggle,
   onIpinfoToggle,
   onProxyCheckToggle,
@@ -373,6 +377,60 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
                     {showKeys ? <MdVisibilityOff /> : <MdVisibility />}
                   </button>
                 </div>
+                {id === "abuse" && (
+                  <div className="rounded-xl border border-socx-border-light bg-socx-cloud-soft/45 px-3 py-2.5 dark:border-socx-border-dark dark:bg-socx-panel/35">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold">
+                          AbuseIPDB API plan
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-socx-muted dark:text-socx-muted-dark">
+                          Free checks IPv4 /24–/32 and IPv6 /64–/128. Paid mode
+                          sends larger blocks for API-side validation.
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em]">
+                        <span
+                          className={
+                            abuseIPDBPaidPlan
+                              ? "text-socx-muted dark:text-socx-muted-dark"
+                              : "text-socx-accent-strong"
+                          }>
+                          Free
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-label="Use paid AbuseIPDB plan"
+                          aria-checked={abuseIPDBPaidPlan}
+                          onClick={() =>
+                            onAbuseIPDBPaidPlanChange(!abuseIPDBPaidPlan)
+                          }
+                          className={`relative inline-flex h-7 w-12 items-center rounded-full border transition ${
+                            abuseIPDBPaidPlan
+                              ? "border-socx-accent bg-socx-accent/90"
+                              : "border-socx-border-light bg-white dark:border-socx-border-dark dark:bg-socx-panel"
+                          }`}>
+                          <span
+                            className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${
+                              abuseIPDBPaidPlan
+                                ? "translate-x-5"
+                                : "translate-x-1"
+                            }`}
+                          />
+                        </button>
+                        <span
+                          className={
+                            abuseIPDBPaidPlan
+                              ? "text-socx-accent-strong"
+                              : "text-socx-muted dark:text-socx-muted-dark"
+                          }>
+                          Paid
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )
           )}

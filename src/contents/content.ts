@@ -10,6 +10,7 @@ import {
 } from "../utility/clipboard"
 import { SOCX_CONFIRM_MESSAGE } from "../utility/confirmBridge"
 import { showConfirmDialog } from "../utility/confirmDialog"
+import { buildFloatingSubnetIntelPresentation } from "../utility/floatingSubnetIntel"
 import {
   IPAPI_API_KEY,
   IPAPI_ENABLED_KEY,
@@ -849,22 +850,51 @@ if (!(window as any)._formatScriptInitialized) {
               data?.IPinfo
             )
             const fallbackInfo = "⚠️ No intelligence data available"
-            const baseInfo = parseAndFormatResults(data) || fallbackInfo
-            const clipboardInfo = formatIOCClipboardEntry(ioc, data) || baseInfo
+            const subnetPresentation =
+              type === "Subnet"
+                ? buildFloatingSubnetIntelPresentation(ioc, data)
+                : null
+            const baseInfo =
+              subnetPresentation?.report ||
+              parseAndFormatResults(data) ||
+              fallbackInfo
+            const clipboardInfo =
+              subnetPresentation?.clipboard ||
+              formatIOCClipboardEntry(ioc, data) ||
+              baseInfo
 
-            await createTooltip(baseInfo, button, ipSignals, type)
+            await createTooltip(
+              baseInfo,
+              button,
+              ipSignals,
+              type,
+              subnetPresentation?.abuseError
+            )
             await writeIntelClipboardText(clipboardInfo)
             if (!(await saveIOC(type, ioc))) {
               showNotification("Error", "Failed to save the IOC")
             }
           } catch (err) {
             console.error("Fetch error:", err)
+            const subnetPresentation =
+              type === "Subnet"
+                ? buildFloatingSubnetIntelPresentation(ioc, {
+                    AbuseIPDB: {
+                      error: "Unable to retrieve AbuseIPDB intelligence."
+                    }
+                  })
+                : null
             await createTooltip(
-              "❌ Error retrieving IOC information.",
+              subnetPresentation?.report ||
+                "❌ Error retrieving IOC information.",
               button,
               [],
-              type
+              type,
+              subnetPresentation?.abuseError
             )
+            if (subnetPresentation?.clipboard) {
+              await writeIntelClipboardText(subnetPresentation.clipboard)
+            }
           }
         })
       : null

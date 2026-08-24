@@ -75,6 +75,7 @@ const Options = () => {
   const [ipapiApiKey, setIpapiApiKey] = useState("")
   const [ipinfoApiKey, setIpinfoApiKey] = useState("")
   const [proxyCheckApiKey, setProxyCheckApiKey] = useState("")
+  const [abuseIPDBPaidPlan, setAbuseIPDBPaidPlan] = useState(false)
   const [selectedServices, setSelectedServices] = useState<{
     [key: string]: string[]
   }>(defaultServices)
@@ -186,6 +187,7 @@ const Options = () => {
     storage.set(IPAPI_API_KEY, ipapiApiKey)
     storage.set(IPINFO_API_KEY, ipinfoApiKey)
     storage.set("proxyCheckApiKey", proxyCheckApiKey)
+    storage.set("abuseIPDBPaidPlan", abuseIPDBPaidPlan)
     console.log("Saving selectedServices:", selectedServices)
     storage.set("selectedServices", selectedServices)
     storage.set("customServices", customServices)
@@ -208,6 +210,7 @@ const Options = () => {
     ipapiApiKey,
     ipinfoApiKey,
     proxyCheckApiKey,
+    abuseIPDBPaidPlan,
     selectedServices,
     customServices,
     isDarkMode,
@@ -284,6 +287,7 @@ const Options = () => {
       const ipapiKey = await storage.get(IPAPI_API_KEY)
       const ipinfoKey = await storage.get(IPINFO_API_KEY)
       const proxyKey = await storage.get("proxyCheckApiKey")
+      const abusePaidPlan = await storage.get<boolean>("abuseIPDBPaidPlan")
       const selectedRaw = await storage.get("selectedServices")
       const custom = await storage.get("customServices")
       const theme = await ensureIsDarkMode()
@@ -309,6 +313,7 @@ const Options = () => {
       if (ipapiKey) setIpapiApiKey(ipapiKey)
       if (ipinfoKey) setIpinfoApiKey(ipinfoKey)
       if (proxyKey) setProxyCheckApiKey(proxyKey)
+      setAbuseIPDBPaidPlan(abusePaidPlan === true)
 
       if (
         selectedRaw &&
@@ -587,6 +592,7 @@ const Options = () => {
       storage.set(IPAPI_API_KEY, ipapiApiKey),
       storage.set(IPINFO_API_KEY, ipinfoApiKey),
       storage.set("proxyCheckApiKey", proxyCheckApiKey),
+      storage.set("abuseIPDBPaidPlan", abuseIPDBPaidPlan),
       storage.set("selectedServices", selectedServices),
       storage.set("customServices", customServices),
       persistIsDarkMode(isDarkMode),
@@ -682,6 +688,7 @@ const Options = () => {
       ipapiApiKey={ipapiApiKey}
       ipinfoApiKey={ipinfoApiKey}
       proxyCheckApiKey={proxyCheckApiKey}
+      abuseIPDBPaidPlan={abuseIPDBPaidPlan}
       ipapiEnabled={ipapiEnabled}
       ipinfoEnabled={ipinfoEnabled}
       proxyCheckEnabled={proxyCheckEnabled}
@@ -700,6 +707,7 @@ const Options = () => {
       onIpapiApiKeyChange={setIpapiApiKey}
       onIpinfoApiKeyChange={handleIpinfoKeyChange}
       onProxyCheckApiKeyChange={handleProxyCheckKeyChange}
+      onAbuseIPDBPaidPlanChange={setAbuseIPDBPaidPlan}
       onIpapiToggle={handleIpapiToggle}
       onIpinfoToggle={handleIpinfoToggle}
       onProxyCheckToggle={handleProxyCheckToggle}

@@ -208,8 +208,7 @@ export const excludeUnifiedIntelFactLabels = (
   return facts.filter((fact) => !excluded.has(fact.label.trim().toLowerCase()))
 }
 
-export const formatUnifiedIntelReport = (data: any): string => {
-  const facts = buildUnifiedIntelFacts(data)
+export const formatUnifiedIntelFacts = (facts: UnifiedIntelFact[]): string => {
   if (facts.length === 0) return ""
   const labels = facts.map((fact) => `${fact.label}:`)
   const width = Math.max(...labels.map((label) => label.length))
@@ -220,3 +219,6 @@ export const formatUnifiedIntelReport = (data: any): string => {
     )
   ].join("\n")
 }
+
+export const formatUnifiedIntelReport = (data: any): string =>
+  formatUnifiedIntelFacts(buildUnifiedIntelFacts(data))

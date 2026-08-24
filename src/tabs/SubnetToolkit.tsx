@@ -412,10 +412,6 @@ const SubnetToolkit = () => {
   }, [confidenceMinimum])
 
   useEffect(() => {
-    storage.set("abuseIPDBPaidPlan", hasPaidAbusePlan)
-  }, [hasPaidAbusePlan])
-
-  useEffect(() => {
     storage.set("subnetIpapiEnabled", ipapiEnabled)
   }, [ipapiEnabled])
 
@@ -448,6 +444,9 @@ const SubnetToolkit = () => {
       const counterKey = `Abuse_${getTodayDateString()}`
       if (changes[counterKey])
         setDailyCount(Number(changes[counterKey].newValue) || 0)
+      if (typeof changes.abuseIPDBPaidPlan?.newValue === "boolean") {
+        setHasPaidAbusePlan(changes.abuseIPDBPaidPlan.newValue)
+      }
     }
     chrome.storage.onChanged.addListener(listener)
     return () => chrome.storage.onChanged.removeListener(listener)
@@ -897,25 +896,10 @@ const SubnetToolkit = () => {
                 larger ranges and lets AbuseIPDB enforce the limits of your
                 subscription.
               </p>
-              <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-socx-border-light px-3 py-2 text-sm dark:border-socx-border-dark">
-                <span>
-                  <span className="block font-semibold">
-                    Paid AbuseIPDB plan
-                  </span>
-                  <span className="block text-xs text-socx-muted dark:text-socx-muted-dark">
-                    Allow larger block requests in this workspace, Bulk Check
-                    and the floating button.
-                  </span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={hasPaidAbusePlan}
-                  onChange={(event) =>
-                    setHasPaidAbusePlan(event.target.checked)
-                  }
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-socx-border-light text-socx-accent focus:ring-socx-accent"
-                />
-              </label>
+              <p className="rounded-xl border border-socx-border-light px-3 py-2 text-xs text-socx-muted dark:border-socx-border-dark dark:text-socx-muted-dark">
+                Current AbuseIPDB plan: {hasPaidAbusePlan ? "Paid" : "Free"}.
+                Change it next to the AbuseIPDB API key in Options.
+              </p>
               {checkSubnetBlocks && unsupportedSubnetCount > 0 && (
                 <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-100">
                   {unsupportedSubnetCount} derived block

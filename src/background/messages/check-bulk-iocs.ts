@@ -168,7 +168,7 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
         ) {
           result.AbuseIPDB = {
             error:
-              "Free AbuseIPDB block checks support IPv4 /24 to /32 only. Enable Paid AbuseIPDB plan in IP & Subnet Intelligence to let the API validate larger blocks.",
+              "Free AbuseIPDB block checks support IPv4 /24 to /32 only. Enable the Paid plan next to the AbuseIPDB API key in Options to let the API validate larger blocks.",
             skipped: true
           }
         } else if (
@@ -178,7 +178,7 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
         ) {
           result.AbuseIPDB = {
             error:
-              "Free AbuseIPDB block checks support IPv6 /64 to /128 only. Enable Paid AbuseIPDB plan in IP & Subnet Intelligence to let the API validate larger blocks.",
+              "Free AbuseIPDB block checks support IPv6 /64 to /128 only. Enable the Paid plan next to the AbuseIPDB API key in Options to let the API validate larger blocks.",
             skipped: true
           }
         } else if (!abuseIPDBApiKey) {
