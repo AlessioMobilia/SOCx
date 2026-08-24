@@ -1858,7 +1858,7 @@ const escape = (value: any): string => {
 }
 
 // Funzione per scaricare il CSV
-const downloadCSV = (
+export const downloadCSV = (
   rows: any[][],
   filename: string,
   delimiter: string = ","

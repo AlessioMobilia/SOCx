@@ -43,9 +43,14 @@ import {
   resolveIpapiPreference,
   resolveIpinfoPreference
 } from "../utility/ipEnrichment"
+import {
+  buildSubnetIntelligenceExportTable,
+  exportSubnetIntelligenceToExcel,
+  type SubnetIntelligenceExportEntry
+} from "../utility/subnetIntelligenceExport"
 import { ensureIsDarkMode, persistIsDarkMode } from "../utility/theme"
 import { formatUnifiedIntelReport } from "../utility/unifiedIntel"
-import { filterAbuseReportedAddresses } from "../utility/utils"
+import { downloadCSV, filterAbuseReportedAddresses } from "../utility/utils"
 
 type NetworkGroup = {
   info: IPNetworkInfo
@@ -554,14 +559,38 @@ const SubnetToolkit = () => {
     }
   }
 
-  const formatIpIntel = (ip: string): string => {
+  const getIpUnifiedPayload = (ip: string) => {
     const payload = ipResults[ip]
-    if (!payload) return ""
-    const report = formatUnifiedIntelReport({
-      AbuseIPDB: payload.data,
-      Ipapi: payload.Ipapi,
-      IPinfo: payload.IPinfo
-    })
+    return {
+      AbuseIPDB: payload?.error ? { error: payload.error } : payload?.data,
+      Ipapi: payload?.Ipapi,
+      IPinfo: payload?.IPinfo
+    }
+  }
+
+  const getSubnetUnifiedPayload = (group: NetworkGroup) => {
+    const payload = subnetResults[group.info.cidr]
+    const subnetData = getSubnetData(payload)
+    const filteredResponse = subnetData
+      ? {
+          ...payload?.data,
+          data: {
+            ...subnetData,
+            reportedAddress: getSubnetReportedAddresses(
+              payload,
+              confidenceMinimum
+            )
+          }
+        }
+      : payload?.data
+    return {
+      AbuseIPDB: payload?.error ? { error: payload.error } : filteredResponse,
+      AbuseIPDBRepresentative: payload?.ipDetails
+    }
+  }
+
+  const formatIpIntel = (ip: string): string => {
+    const report = formatUnifiedIntelReport(getIpUnifiedPayload(ip))
     return report ? `## ${ip} — IP intelligence\n${report}` : ""
   }
 
@@ -569,25 +598,7 @@ const SubnetToolkit = () => {
     const sections = [formatIPNetworkInfo(group.info, group.members)]
     const subnetPayload = subnetResults[group.info.cidr]
     if (!flaggedOnly || isSubnetFlagged(subnetPayload, confidenceMinimum)) {
-      const subnetData = getSubnetData(subnetPayload)
-      const filteredSubnetResponse = subnetData
-        ? {
-            ...subnetPayload?.data,
-            data: {
-              ...subnetData,
-              reportedAddress: getSubnetReportedAddresses(
-                subnetPayload,
-                confidenceMinimum
-              )
-            }
-          }
-        : subnetPayload?.data
-      const unified = formatUnifiedIntelReport({
-        AbuseIPDB: subnetPayload?.error
-          ? { error: subnetPayload.error }
-          : filteredSubnetResponse,
-        AbuseIPDBRepresentative: subnetPayload?.ipDetails
-      })
+      const unified = formatUnifiedIntelReport(getSubnetUnifiedPayload(group))
       if (unified) sections.push(unified)
     }
     for (const ip of group.members) {
@@ -651,6 +662,39 @@ const SubnetToolkit = () => {
     anchor.remove()
     URL.revokeObjectURL(url)
     setMessage("Report exported as TXT.")
+  }
+
+  const getExportEntries = (): SubnetIntelligenceExportEntry[] =>
+    groups.map((group) => ({
+      info: group.info,
+      members: group.members,
+      subnetStatus: subnetStatus(
+        subnetResults[group.info.cidr],
+        isLoading,
+        confidenceMinimum
+      ).label,
+      subnetIntel: getSubnetUnifiedPayload(group),
+      inputIpIntel: filterStandaloneIpMembers(
+        group.members,
+        individualIpSet
+      ).map((ip) => ({ ip, data: getIpUnifiedPayload(ip) }))
+    }))
+
+  const exportCsvReport = () => {
+    const entries = getExportEntries()
+    if (entries.length === 0) return
+    downloadCSV(
+      buildSubnetIntelligenceExportTable(entries),
+      "SOCx_IP_Subnet_Intelligence"
+    )
+    setMessage("Report exported as CSV.")
+  }
+
+  const exportExcelReport = () => {
+    const entries = getExportEntries()
+    if (entries.length === 0) return
+    exportSubnetIntelligenceToExcel(entries)
+    setMessage("Report exported as Excel (.xlsx).")
   }
 
   return (
@@ -922,6 +966,22 @@ const SubnetToolkit = () => {
               </button>
               <button
                 type="button"
+                onClick={exportCsvReport}
+                disabled={groups.length === 0}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-socx-border-light px-4 py-2 text-sm font-semibold transition hover:border-socx-accent hover:text-socx-accent disabled:opacity-40 dark:border-socx-border-dark">
+                <ArrowDownTrayIcon className="h-4 w-4" />
+                Export CSV
+              </button>
+              <button
+                type="button"
+                onClick={exportExcelReport}
+                disabled={groups.length === 0}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-socx-border-light px-4 py-2 text-sm font-semibold transition hover:border-socx-accent hover:text-socx-accent disabled:opacity-40 dark:border-socx-border-dark">
+                <ArrowDownTrayIcon className="h-4 w-4" />
+                Export Excel
+              </button>
+              <button
+                type="button"
                 onClick={() => copyReport(groups)}
                 disabled={groups.length === 0}
                 className="inline-flex items-center justify-center gap-2 rounded-full border border-socx-border-light px-4 py-2 text-sm font-semibold transition hover:border-socx-accent hover:text-socx-accent disabled:opacity-40 dark:border-socx-border-dark">
@@ -1040,15 +1100,6 @@ const SubnetToolkit = () => {
                   subnetPayload,
                   confidenceMinimum
                 )
-                const filteredSubnetResponse = getSubnetData(subnetPayload)
-                  ? {
-                      ...subnetPayload?.data,
-                      data: {
-                        ...getSubnetData(subnetPayload),
-                        reportedAddress: reportedAddresses
-                      }
-                    }
-                  : subnetPayload?.data
                 const status = subnetStatus(
                   subnetPayload,
                   isLoading,
@@ -1175,11 +1226,7 @@ const SubnetToolkit = () => {
                         ) : getSubnetData(subnetResults[info.cidr]) ? (
                           <div className="mt-2 text-xs">
                             <UnifiedIntelReport
-                              data={{
-                                AbuseIPDB: filteredSubnetResponse,
-                                AbuseIPDBRepresentative:
-                                  subnetPayload?.ipDetails
-                              }}
+                              data={getSubnetUnifiedPayload(group)}
                               copyPrefix={`## ${info.cidr}`}
                               initialFieldCount={6}
                             />
@@ -1282,13 +1329,7 @@ const SubnetToolkit = () => {
                                   </div>
                                   <div className="mt-2">
                                     <UnifiedIntelReport
-                                      data={{
-                                        AbuseIPDB: payload?.error
-                                          ? { error: payload.error }
-                                          : payload?.data,
-                                        Ipapi: payload?.Ipapi,
-                                        IPinfo: payload?.IPinfo
-                                      }}
+                                      data={getIpUnifiedPayload(ip)}
                                       copyPrefix={`## ${ip}`}
                                       initialFieldCount={4}
                                       emptyMessage={

@@ -367,7 +367,9 @@ Run this matrix on all three browsers before a release:
    Verify masks, broadcast rules, full and usable ranges, large IPv6 counts,
    individual-IP and subnet AbuseIPDB checks, confidence filtering, per-network
    copy, copy-all, compact target-list copy grouped by subnet, copy-flagged, and
-   TXT export.
+   TXT/CSV/Excel exports. CSV and Excel must contain one row per subnet with the
+   complete calculator fields, associated input addresses, subnet verdict and
+   aggregated subnet/input-IP intelligence; Excel must use one sheet.
    AbuseIPDB results should expose the documented block metadata and expandable
    single-IP details, including recent verbose reports when available. A
    CIDR-only input must not render **Input IP verdicts** or a pending IP state;

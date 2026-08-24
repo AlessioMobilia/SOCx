@@ -121,8 +121,10 @@ You can install SOCx directly from your browser’s official store:
   section appears only for addresses explicitly entered outside a CIDR.
   Complete reports can be copied per network, for the full list, or
   only for flagged results. A compact copy action exports each subnet followed
-  by its related original-input IP list. CIDR blocks are also recognized by
-  Bulk Check and by the floating IOC button. Technical fields include accessible explanatory
+  by its related original-input IP list. The workspace exports the same
+  calculator and aggregated intelligence data as TXT, CSV or a single-sheet
+  Excel workbook. CIDR blocks are also recognized by Bulk Check and by the
+  floating IOC button. Technical fields include accessible explanatory
   tooltips. Free-plan block limits are enforced locally by
   default; users with a paid AbuseIPDB subscription can enable paid mode so
   larger ranges are sent to the API and validated against their actual plan.
