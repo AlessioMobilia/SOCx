@@ -9,14 +9,13 @@ import "../styles/tailwind.css"
 
 import { getNvdCve, getNvdCvss } from "../utility/intelFormatting"
 import {
-  DEFAULT_IPAPI_ENABLED,
   DEFAULT_IPINFO_ENABLED,
   getIpapiFacts,
   getIpinfoFacts,
-  IPAPI_ENABLED_KEY,
+  IPAPI_API_KEY,
   IPINFO_API_KEY,
   IPINFO_ENABLED_KEY,
-  resolveIpapiPreference,
+  resolveAutomaticIpapiPreference,
   resolveIpinfoPreference
 } from "../utility/ipEnrichment"
 import { ensureIsDarkMode, persistIsDarkMode } from "../utility/theme"
@@ -381,7 +380,7 @@ const BulkCheck = () => {
   const [isLoading, setIsLoading] = useState(false)
   const [message, setMessage] = useState("")
   const [isDarkMode, setIsDarkMode] = useState(true)
-  const [ipapiEnabled, setIpapiEnabled] = useState(DEFAULT_IPAPI_ENABLED)
+  const [ipapiEnabled, setIpapiEnabled] = useState(false)
   const [ipinfoEnabled, setIpinfoEnabled] = useState(DEFAULT_IPINFO_ENABLED)
   const [hasIpinfoApiKey, setHasIpinfoApiKey] = useState(false)
   const [proxyCheckEnabled, setProxyCheckEnabled] = useState(false)
@@ -950,7 +949,7 @@ const BulkCheck = () => {
 
         const [
           bulkIpapiSetting,
-          ipapiSetting,
+          ipapiKey,
           bulkIpinfoSetting,
           ipinfoSetting,
           ipinfoKey,
@@ -959,7 +958,7 @@ const BulkCheck = () => {
           proxyKey
         ] = await Promise.all([
           storage.get<boolean>("bulkIpapiEnabled"),
-          storage.get<boolean>(IPAPI_ENABLED_KEY),
+          storage.get<string>(IPAPI_API_KEY),
           storage.get<boolean>("bulkIpinfoEnabled"),
           storage.get<boolean>(IPINFO_ENABLED_KEY),
           storage.get<string>(IPINFO_API_KEY),
@@ -969,9 +968,10 @@ const BulkCheck = () => {
         ])
 
         setIpapiEnabled(
-          typeof bulkIpapiSetting === "boolean"
-            ? bulkIpapiSetting
-            : resolveIpapiPreference(ipapiSetting)
+          resolveAutomaticIpapiPreference(
+            bulkIpapiSetting,
+            Boolean(ipapiKey?.trim())
+          )
         )
         const hasIpinfoKey = Boolean(ipinfoKey?.trim())
         setHasIpinfoApiKey(hasIpinfoKey)

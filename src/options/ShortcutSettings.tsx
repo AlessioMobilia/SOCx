@@ -1,7 +1,11 @@
 import { CommandLineIcon } from "@heroicons/react/24/outline"
 import React, { useEffect, useState } from "react"
 
-import { openShortcutManager, SHORTCUT_COMMANDS } from "../utility/shortcuts"
+import {
+  formatShortcutForDisplay,
+  openShortcutManager,
+  SHORTCUT_COMMANDS
+} from "../utility/shortcuts"
 
 type FirefoxCommandsApi = {
   getAll: () => Promise<chrome.commands.Command[]>
@@ -143,7 +147,7 @@ const ShortcutSettings: React.FC = () => {
               </div>
               {shortcut ? (
                 <kbd className="shrink-0 rounded-lg border border-socx-accent bg-socx-accent/15 px-2 py-1 font-mono text-xs font-semibold">
-                  {shortcut}
+                  {formatShortcutForDisplay(shortcut)}
                 </kbd>
               ) : (
                 <span className="shrink-0 rounded-lg border border-dashed border-socx-border-light px-2 py-1 text-[11px] font-semibold text-socx-muted dark:border-socx-border-dark dark:text-socx-muted-dark">

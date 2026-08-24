@@ -16,6 +16,28 @@ export const SMART_FORMAT_COMMAND = "smart-format-selection"
 export const DEFAULT_QUERY_SHORTCUT = "Ctrl+Shift+Comma"
 export const DEFAULT_SMART_FORMAT_SHORTCUT = "Ctrl+Shift+Period"
 
+const SHORTCUT_TOKEN_LABELS: Record<string, string> = {
+  maiusc: "Shift",
+  periodo: "Period",
+  virgola: "Comma",
+  controllo: "Ctrl",
+  comando: "Command",
+  opzione: "Alt",
+  spazio: "Space"
+}
+
+/** Keeps the English options UI consistent when the browser localizes keys. */
+export const formatShortcutForDisplay = (shortcut: string): string =>
+  shortcut
+    .split("+")
+    .map((token) => {
+      const trimmed = token.trim()
+      return (
+        SHORTCUT_TOKEN_LABELS[trimmed.toLocaleLowerCase("it-IT")] ?? trimmed
+      )
+    })
+    .join("+")
+
 export type ShortcutCommand = {
   id: string
   label: string

@@ -10,6 +10,18 @@ export const DEFAULT_IPINFO_ENABLED = false
 export const resolveIpapiPreference = (value: unknown): boolean =>
   typeof value === "boolean" ? value : DEFAULT_IPAPI_ENABLED
 
+/** Automatic/background surfaces start IP-API only when a key is available. */
+export const resolveAutomaticIpapiPreference = (
+  value: unknown,
+  hasApiKey: boolean
+): boolean => (typeof value === "boolean" ? value : hasApiKey)
+
+/** Surfaces without their own toggle require a key before enabling IP-API. */
+export const resolveKeyedIpapiPreference = (
+  value: unknown,
+  hasApiKey: boolean
+): boolean => hasApiKey && resolveIpapiPreference(value)
+
 export const resolveIpinfoPreference = (
   value: unknown,
   hasApiKey: boolean

@@ -11,11 +11,12 @@ import {
 import { SOCX_CONFIRM_MESSAGE } from "../utility/confirmBridge"
 import { showConfirmDialog } from "../utility/confirmDialog"
 import {
+  IPAPI_API_KEY,
   IPAPI_ENABLED_KEY,
   IPINFO_API_KEY,
   IPINFO_ENABLED_KEY,
-  resolveIpapiPreference,
-  resolveIpinfoPreference
+  resolveIpinfoPreference,
+  resolveKeyedIpapiPreference
 } from "../utility/ipEnrichment"
 import { rememberEditableTarget } from "../utility/query/insertText"
 import {
@@ -958,17 +959,22 @@ if (!(window as any)._formatScriptInitialized) {
   const getEnrichmentPrefs = async () => {
     try {
       const prefs = await storage.getMany([
+        IPAPI_API_KEY,
         IPAPI_ENABLED_KEY,
         IPINFO_ENABLED_KEY,
         IPINFO_API_KEY,
         "proxyCheckEnabled"
       ])
       const ipapiSetting = prefs[IPAPI_ENABLED_KEY]
+      const ipapiApiKey = prefs[IPAPI_API_KEY]
       const ipinfoSetting = prefs[IPINFO_ENABLED_KEY]
       const ipinfoApiKey = prefs[IPINFO_API_KEY]
       const proxySetting = prefs.proxyCheckEnabled
       return {
-        ipapi: resolveIpapiPreference(ipapiSetting),
+        ipapi: resolveKeyedIpapiPreference(
+          ipapiSetting,
+          Boolean(String(ipapiApiKey ?? "").trim())
+        ),
         ipinfo: resolveIpinfoPreference(
           ipinfoSetting,
           Boolean(String(ipinfoApiKey ?? "").trim())
@@ -976,7 +982,7 @@ if (!(window as any)._formatScriptInitialized) {
         proxy: Boolean(proxySetting)
       }
     } catch {
-      return { ipapi: true, ipinfo: false, proxy: false }
+      return { ipapi: false, ipinfo: false, proxy: false }
     }
   }
 

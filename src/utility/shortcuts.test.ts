@@ -6,6 +6,7 @@ import {
   DEFAULT_QUERY_SHORTCUT,
   DEFAULT_SMART_FORMAT_SHORTCUT,
   firefoxDefaultShortcutUpdates,
+  formatShortcutForDisplay,
   openShortcutManager,
   QUERY_COMMAND,
   SHORTCUT_COMMANDS,
@@ -46,6 +47,16 @@ describe("shortcut catalogue", () => {
     expect(declared[SMART_FORMAT_COMMAND].suggested_key?.default).toBe(
       DEFAULT_SMART_FORMAT_SHORTCUT
     )
+  })
+
+  it("normalizes browser-localized shortcut labels for the English UI", () => {
+    expect(formatShortcutForDisplay("Ctrl+Maiusc+Periodo")).toBe(
+      "Ctrl+Shift+Period"
+    )
+    expect(formatShortcutForDisplay("Ctrl + Maiusc + Virgola")).toBe(
+      "Ctrl+Shift+Comma"
+    )
+    expect(formatShortcutForDisplay("Alt+Shift+K")).toBe("Alt+Shift+K")
   })
 
   it("points every command at a page that exists", () => {

@@ -13,10 +13,10 @@ import {
 } from "../../utility/api"
 import { calculateIPNetwork } from "../../utility/ipCalculator"
 import {
-  IPAPI_ENABLED_KEY,
+  IPAPI_API_KEY,
   IPINFO_API_KEY,
   IPINFO_ENABLED_KEY,
-  resolveIpapiPreference,
+  resolveAutomaticIpapiPreference,
   resolveIpinfoPreference
 } from "../../utility/ipEnrichment"
 import {
@@ -50,8 +50,10 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
     const abuseIPDBApiKey = await storage.get<string>("abuseIPDBApiKey")
     const abuseIPDBPaidPlan =
       (await storage.get<boolean>("abuseIPDBPaidPlan")) === true
-    const ipapiGlobal = resolveIpapiPreference(
-      await storage.get<boolean>(IPAPI_ENABLED_KEY)
+    const ipapiApiKey = await storage.get<string>(IPAPI_API_KEY)
+    const ipapiBulk = resolveAutomaticIpapiPreference(
+      await storage.get<boolean>("bulkIpapiEnabled"),
+      Boolean(ipapiApiKey?.trim())
     )
     const ipinfoApiKey = await storage.get<string>(IPINFO_API_KEY)
     const ipinfoGlobal = resolveIpinfoPreference(
@@ -62,7 +64,7 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
     const proxyCheckGlobal =
       (await storage.get<boolean>("proxyCheckEnabled")) === true
     const effectiveIpapi =
-      typeof includeIpapi === "boolean" ? includeIpapi : ipapiGlobal
+      typeof includeIpapi === "boolean" ? includeIpapi : ipapiBulk
     const effectiveIpinfo =
       typeof includeIpinfo === "boolean" ? includeIpinfo : ipinfoGlobal
     const effectiveProxyCheck =

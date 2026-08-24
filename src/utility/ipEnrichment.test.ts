@@ -4,8 +4,10 @@ import {
   formatIpEnrichment,
   getIpapiFacts,
   getIpinfoFacts,
+  resolveAutomaticIpapiPreference,
   resolveIpapiPreference,
-  resolveIpinfoPreference
+  resolveIpinfoPreference,
+  resolveKeyedIpapiPreference
 } from "./ipEnrichment"
 import { parseAndFormatResults } from "./utils"
 
@@ -15,6 +17,19 @@ describe("IP enrichment providers", () => {
     expect(resolveIpapiPreference(false)).toBe(false)
     expect(resolveIpinfoPreference(true, false)).toBe(false)
     expect(resolveIpinfoPreference(true, true)).toBe(true)
+  })
+
+  it("enables automatic IP-API checks by default only when a key exists", () => {
+    expect(resolveAutomaticIpapiPreference(undefined, false)).toBe(false)
+    expect(resolveAutomaticIpapiPreference(undefined, true)).toBe(true)
+    expect(resolveAutomaticIpapiPreference(true, false)).toBe(true)
+    expect(resolveAutomaticIpapiPreference(false, true)).toBe(false)
+  })
+
+  it("never starts key-gated IP-API enrichment without a key", () => {
+    expect(resolveKeyedIpapiPreference(true, false)).toBe(false)
+    expect(resolveKeyedIpapiPreference(undefined, true)).toBe(true)
+    expect(resolveKeyedIpapiPreference(false, true)).toBe(false)
   })
 
   it("normalizes complete IP-API responses and identifies risk signals", () => {

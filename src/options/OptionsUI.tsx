@@ -1,3 +1,4 @@
+import { ArrowDownTrayIcon, ArrowUpTrayIcon } from "@heroicons/react/24/outline"
 import { CheckCircleIcon } from "@heroicons/react/24/solid"
 import React, { useState } from "react"
 import {
@@ -78,6 +79,10 @@ interface OptionsUIProps {
     ipinfo: number
     proxy: number
   }
+  onExportSettings: () => void
+  onImportSettings: (file: File) => void
+  settingsBackupStatus: string
+  isImportingSettings: boolean
 }
 
 const cardClass =
@@ -136,7 +141,11 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
   onTestKeys,
   onAddCustomService,
   onRemoveCustomService,
-  dailyCounters
+  dailyCounters,
+  onExportSettings,
+  onImportSettings,
+  settingsBackupStatus,
+  isImportingSettings
 }) => {
   const [showKeys, setShowKeys] = useState(false)
   const [newType, setNewType] = useState<IOCType>("IP")
@@ -231,7 +240,7 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
       id: "ipapi",
       label: "Enable IP-API enrichment",
       helper:
-        "Enabled by default. Works anonymously; an optional key returns the full dataset and a higher quota.",
+        "Enabled by default in IP & Subnet Intelligence. Bulk enables it by default only with a key, and floating lookups require one.",
       enabled: ipapiEnabled,
       onToggle: handleIpapiToggle,
       disabled: false
@@ -501,6 +510,59 @@ const OptionsUI: React.FC<OptionsUIProps> = ({
               </div>
             </div>
           </div>
+        </section>
+
+        <section className={`${cardClass} space-y-4`}>
+          <div>
+            <p className={labelClass}>Settings backup</p>
+            <h2 className="text-xl font-semibold">Export or restore SOCx</h2>
+            <p className="mt-1 text-sm text-socx-muted dark:text-socx-muted-dark">
+              Saves all SOCx configuration, including API keys, private source
+              tokens, lookup preferences, custom services and query packs.
+              Runtime inputs, IOC history and response caches are excluded.
+            </p>
+          </div>
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs text-socx-muted dark:text-socx-muted-dark">
+            The JSON backup contains secrets in plain text. Store it securely
+            and share it only with people who may use those credentials.
+            Browser-owned keyboard shortcut assignments are not included.
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onExportSettings}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-socx-border-light px-4 py-2 text-sm font-semibold text-socx-ink transition hover:border-socx-accent hover:text-socx-accent dark:border-socx-border-dark dark:text-white">
+              <ArrowDownTrayIcon className="h-4 w-4" />
+              Export settings
+            </button>
+            <label
+              className={`inline-flex items-center justify-center gap-2 rounded-full border border-socx-border-light px-4 py-2 text-sm font-semibold text-socx-ink transition dark:border-socx-border-dark dark:text-white ${
+                isImportingSettings
+                  ? "cursor-not-allowed opacity-50"
+                  : "cursor-pointer hover:border-socx-accent hover:text-socx-accent"
+              }`}>
+              <ArrowUpTrayIcon className="h-4 w-4" />
+              {isImportingSettings ? "Importing..." : "Import settings"}
+              <input
+                type="file"
+                accept="application/json,.json"
+                disabled={isImportingSettings}
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) onImportSettings(file)
+                  event.target.value = ""
+                }}
+              />
+            </label>
+          </div>
+          {settingsBackupStatus && (
+            <p
+              className="text-xs text-socx-muted dark:text-socx-muted-dark"
+              aria-live="polite">
+              {settingsBackupStatus}
+            </p>
+          )}
         </section>
 
         <section className={cardClass}>

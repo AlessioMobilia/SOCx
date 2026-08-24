@@ -57,6 +57,12 @@ import {
   resolvePaletteScope,
   type PaletteScope
 } from "../utility/query/paletteBridge"
+import {
+  createSettingsBackup,
+  parseSettingsBackup,
+  SETTINGS_BACKUP_KEYS,
+  settingsBackupFilename
+} from "../utility/settingsBackup"
 import { ensureIsDarkMode, persistIsDarkMode } from "../utility/theme"
 
 const storage = new Storage({ area: "local" })
@@ -107,6 +113,8 @@ const Options = () => {
   })
   const [isClearingApiCache, setIsClearingApiCache] = useState(false)
   const [apiCacheStatus, setApiCacheStatus] = useState("")
+  const [settingsBackupStatus, setSettingsBackupStatus] = useState("")
+  const [isImportingSettings, setIsImportingSettings] = useState(false)
   const notifyButtonPreferenceListeners = useCallback(
     (type: string, enabled: boolean) => {
       if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) {
@@ -571,6 +579,100 @@ const Options = () => {
     }
   }
 
+  const persistCurrentSettings = async () => {
+    await Promise.all([
+      storage.set("virusTotalApiKey", virusTotalApiKey),
+      storage.set("abuseIPDBApiKey", abuseIPDBApiKey),
+      storage.set("nvdApiKey", nvdApiKey),
+      storage.set(IPAPI_API_KEY, ipapiApiKey),
+      storage.set(IPINFO_API_KEY, ipinfoApiKey),
+      storage.set("proxyCheckApiKey", proxyCheckApiKey),
+      storage.set("selectedServices", selectedServices),
+      storage.set("customServices", customServices),
+      persistIsDarkMode(isDarkMode),
+      storage.set(IPAPI_ENABLED_KEY, ipapiEnabled),
+      storage.set(IPINFO_ENABLED_KEY, ipinfoEnabled),
+      storage.set("proxyCheckEnabled", proxyCheckEnabled),
+      storage.set(SELECTION_BUTTONS_KEY, floatingButtonsEnabled),
+      storage.set(SERVICE_PAGE_COPY_BUTTONS_KEY, servicePageCopyButtonsEnabled),
+      storage.set(CLIPBOARD_SANITIZATION_KEY, clipboardSanitizationEnabled),
+      storage.set(TAB_GROUPING_KEY, tabGroupingEnabled),
+      storage.set(API_CACHE_TTL_KEY, apiCacheTtlMinutes),
+      storage.set(QUERY_PALETTE_ENABLED_KEY, queryPaletteEnabled),
+      storage.set(QUERY_MENU_ENABLED_KEY, queryMenuEnabled),
+      storage.set(QUERY_PALETTE_SCOPE_KEY, queryPaletteScope)
+    ])
+  }
+
+  const handleExportSettings = async () => {
+    setSettingsBackupStatus("Preparing settings backup...")
+    try {
+      await persistCurrentSettings()
+      const backup = createSettingsBackup(
+        await storage.getAll(),
+        chrome.runtime.getManifest().version
+      )
+      const blob = new Blob([JSON.stringify(backup, null, 2)], {
+        type: "application/json"
+      })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = settingsBackupFilename()
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      setSettingsBackupStatus(
+        "Settings exported. Keep the file private: it contains API keys and repository tokens."
+      )
+    } catch (error) {
+      console.error("Unable to export settings:", error)
+      setSettingsBackupStatus("Unable to export the SOCx settings backup.")
+    }
+  }
+
+  const handleImportSettings = async (file: File) => {
+    setIsImportingSettings(true)
+    setSettingsBackupStatus("Validating settings backup...")
+    try {
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error("The settings backup is larger than 10 MB.")
+      }
+      const backup = parseSettingsBackup(await file.text())
+      if (
+        !window.confirm(
+          "Importing this backup will replace the current SOCx settings, API keys and query packs. Continue?"
+        )
+      ) {
+        setSettingsBackupStatus("Settings import cancelled.")
+        setIsImportingSettings(false)
+        return
+      }
+      setSettingsLoaded(false)
+      await Promise.all(
+        SETTINGS_BACKUP_KEYS.map((key) =>
+          Object.prototype.hasOwnProperty.call(backup.settings, key)
+            ? storage.set(key, backup.settings[key])
+            : storage.remove(key)
+        )
+      )
+      setSettingsBackupStatus(
+        `Settings from SOCx ${backup.extensionVersion} imported. Reloading...`
+      )
+      window.setTimeout(() => window.location.reload(), 700)
+    } catch (error) {
+      console.error("Unable to import settings:", error)
+      setSettingsBackupStatus(
+        error instanceof Error
+          ? error.message
+          : "Unable to import the SOCx settings backup."
+      )
+      setSettingsLoaded(true)
+      setIsImportingSettings(false)
+    }
+  }
+
   return (
     <OptionsUI
       isDarkMode={isDarkMode}
@@ -621,6 +723,10 @@ const Options = () => {
       onAddCustomService={handleAddCustomService}
       onRemoveCustomService={handleRemoveCustomService}
       dailyCounters={dailyCounters}
+      onExportSettings={handleExportSettings}
+      onImportSettings={handleImportSettings}
+      settingsBackupStatus={settingsBackupStatus}
+      isImportingSettings={isImportingSettings}
     />
   )
 }
