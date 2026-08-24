@@ -13,6 +13,8 @@ export type PackSource = {
   builtIn?: boolean
   /** Personal access token header value, for private repositories. */
   token?: string
+  /** Whether a valid upstream change replaces the accepted cache immediately. */
+  autoAcceptUpdates?: boolean
   /**
    * Dialect ids to import from this source. Empty or missing means "every
    * technology": a SOC that only runs Defender and Splunk selects those two and
@@ -45,6 +47,7 @@ export const DEFAULT_PACK_SOURCES: PackSource[] = [
     enabled: true,
     builtIn: true,
     label: "SOCx community query packs",
+    autoAcceptUpdates: true,
     lastStatus: "never"
   }
 ]
@@ -124,6 +127,9 @@ export const migratePackSources = (
       builtIn: true,
       label: DEFAULT_PACK_SOURCES[0].label,
       enabled: communityRows.some((source) => source.enabled),
+      autoAcceptUpdates: communityRows.every(
+        (source) => source.autoAcceptUpdates !== false
+      ),
       dialects: mergeSelections(communityRows),
       allowedOpenHosts: mergeStrings(
         communityRows.map((source) => source.allowedOpenHosts)
@@ -176,6 +182,11 @@ export const isSelectedDialect = (
   if (!dialect || dialect === "unknown") return true
   return selection.includes(dialect)
 }
+
+/** Existing profiles predate the flag, so automatic adoption is the default. */
+export const acceptsPackUpdatesAutomatically = (
+  source: Pick<PackSource, "autoAcceptUpdates">
+): boolean => source.autoAcceptUpdates !== false
 
 /** Stable fingerprint of the selection, so a change re-pins the source. */
 export const dialectSelectionTag = (
@@ -305,8 +316,8 @@ export const resolvePackUrl = (indexUrl: string, packPath: string): string => {
  * origin of the index that referenced it, exactly like a pack path; an absolute
  * URL is allowed so a catalogue can point at a file hosted elsewhere, over
  * HTTPS or over the plain HTTP of an internal server — and the whole tree is
- * content hashed, so a change anywhere still has to be re-accepted before it is
- * used.
+ * content hashed, so a change anywhere follows the source's update-acceptance
+ * preference as one atomic catalogue update.
  */
 export const resolveIncludeUrl = (
   indexUrl: string,

@@ -204,6 +204,7 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
       source: {
         url: newUrl.trim(),
         enabled: true,
+        autoAcceptUpdates: true,
         label: newLabel.trim() || undefined,
         token: newToken.trim() || undefined,
         dialects: newDialects.length > 0 ? newDialects : undefined
@@ -331,6 +332,46 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
                 }
               />
 
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-socx-border-light bg-white/60 px-3 py-2 dark:border-socx-border-dark dark:bg-socx-panel/30">
+                <div>
+                  <p className="text-xs font-semibold">
+                    Automatically accept updates
+                  </p>
+                  <p className="text-[11px] text-socx-muted dark:text-socx-muted-dark">
+                    Valid upstream changes replace the local copy immediately.
+                    Turn this off to review each change first.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label={`Automatically accept updates for ${source.label ?? source.url}`}
+                  aria-checked={source.autoAcceptUpdates !== false}
+                  disabled={busy}
+                  onClick={() =>
+                    call({
+                      action: "update",
+                      id: source.id,
+                      patch: {
+                        autoAcceptUpdates: source.autoAcceptUpdates === false
+                      }
+                    })
+                  }
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition ${
+                    source.autoAcceptUpdates !== false
+                      ? "border-socx-accent bg-socx-accent/90"
+                      : "border-socx-border-light bg-white dark:border-socx-border-dark dark:bg-socx-panel"
+                  } disabled:cursor-not-allowed disabled:opacity-40`}>
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${
+                      source.autoAcceptUpdates !== false
+                        ? "translate-x-5"
+                        : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+
               <p
                 className={`text-[11px] ${STATUS_TONE[status] ?? STATUS_TONE.never}`}>
                 {status === "ok" &&
@@ -340,7 +381,7 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
                       : ""
                   }`}
                 {status === "changed" &&
-                  "Content changed since it was last accepted — review before adopting."}
+                  "An update is waiting for review because automatic acceptance is off."}
                 {(status === "error" || status === "html") &&
                   (outcome?.message ?? "Last refresh failed.")}
                 {status === "never" && "Never fetched."}

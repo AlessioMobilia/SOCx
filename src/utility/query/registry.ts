@@ -24,6 +24,7 @@ import {
   type QueryPack
 } from "./packSchema"
 import {
+  acceptsPackUpdatesAutomatically,
   DEFAULT_PACK_SOURCES,
   dialectSelectionTag,
   hashPackContent,
@@ -521,7 +522,13 @@ export const refreshAllSources = async (
   const outcomes: FetchOutcome[] = []
   for (const source of sources) {
     if (!source.enabled) continue
-    outcomes.push(await fetchSource(source, options))
+    outcomes.push(
+      await fetchSource(source, {
+        acceptChange:
+          options.acceptChange === true ||
+          acceptsPackUpdatesAutomatically(source)
+      })
+    )
   }
   const bySource = new Map(
     outcomes.map((outcome) => [outcome.sourceId, outcome])

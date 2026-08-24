@@ -5,6 +5,7 @@
 import type { PlasmoMessaging } from "@plasmohq/messaging"
 
 import {
+  acceptsPackUpdatesAutomatically,
   isAllowedPackSourceUrl,
   toRawPackUrl,
   type PackSource
@@ -69,12 +70,15 @@ const handler: PlasmoMessaging.MessageHandler<
       id: body.source.id ?? newId(body.source.label ?? "source"),
       url: rewritten.url,
       enabled: body.source.enabled !== false,
+      autoAcceptUpdates: body.source.autoAcceptUpdates !== false,
       lastStatus: "never"
     }
     sources = [...sources, source]
     await writePackSources(sources)
 
-    const outcome = await fetchSource(source)
+    const outcome = await fetchSource(source, {
+      acceptChange: acceptsPackUpdatesAutomatically(source)
+    })
     sources = sources.map((entry) =>
       entry.id === source.id
         ? {
@@ -117,7 +121,12 @@ const handler: PlasmoMessaging.MessageHandler<
     // actually holds, so it is re-imported straight away — and the new content
     // is accepted, because the analyst is the one who asked for the change.
     const target = sources.find((source) => source.id === body.id)
-    if (target && "dialects" in body.patch) {
+    if (
+      target &&
+      ("dialects" in body.patch ||
+        (body.patch.autoAcceptUpdates === true &&
+          target.lastStatus === "changed"))
+    ) {
       const outcome = await fetchSource(target, { acceptChange: true })
       sources = sources.map((entry) =>
         entry.id === target.id
@@ -178,7 +187,8 @@ const handler: PlasmoMessaging.MessageHandler<
     const outcomes = []
     for (const source of targets) {
       const outcome = await fetchSource(source, {
-        acceptChange: body.acceptChange
+        acceptChange:
+          body.acceptChange === true || acceptsPackUpdatesAutomatically(source)
       })
       outcomes.push({
         sourceId: source.id,

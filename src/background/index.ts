@@ -155,8 +155,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
       await extensionApi.sidePanel.setOptions({ enabled: true })
     }
 
-    // Populate the built-in catalogue before building its menu. Existing pins
-    // are respected: an upstream change is reported, never silently adopted.
+    // Populate the built-in catalogue before building its menu. Each source
+    // decides whether valid upstream changes are adopted or held for review.
     await refreshAllSources()
     await scheduleContextMenuSetup("extension install/update")
 
