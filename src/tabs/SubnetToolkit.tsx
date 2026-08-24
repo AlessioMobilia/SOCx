@@ -1041,7 +1041,7 @@ const SubnetToolkit = () => {
                     : "bg-emerald-500/20"
                 },
                 {
-                  label: "Non-public",
+                  label: "Private",
                   value: targets.length - counts.public,
                   tone: "bg-socx-cloud-soft/70 dark:bg-socx-panel/70"
                 }
@@ -1116,7 +1116,7 @@ const SubnetToolkit = () => {
                           </span>
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] ${info.isPublic ? "bg-emerald-500/20 text-emerald-900 dark:text-emerald-100" : "bg-slate-500/20 text-slate-900 dark:text-slate-100"}`}>
-                            {info.isPublic ? "Public" : "Non-public"}
+                            {info.isPublic ? "Public" : "Private"}
                           </span>
                         </div>
                         <h3 className="mt-1 break-all text-lg font-semibold">
