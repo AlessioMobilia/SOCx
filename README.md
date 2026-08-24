@@ -306,7 +306,9 @@ the palette next to the community packs — and exported as a valid pack file,
 ready to be shared with the team or contributed back to the community
 repository. The exported format is exactly what the repository's CI validates,
 so a pack built in the extension passes unchanged. Packs can be imported back
-for editing.
+for editing. Persistent labels distinguish query metadata, IOC bindings,
+variables and the query body; the preview remains visible while editing on
+desktop layouts.
 
 ### Trust model
 
@@ -338,8 +340,10 @@ Further format documentation lives in the pack repository:
 
 ## 🛠️ Development and release documentation
 
-See the [SOCx 1.5.3 release notes](docs/RELEASE_NOTES_1.5.3.md) for the Query
-workspace dark-mode fix. See the [SOCx 1.5.2 release
+See the [SOCx 1.5.4 release notes](docs/RELEASE_NOTES_1.5.4.md) for multi-value
+smart formatting and the revised query builder. See the [SOCx 1.5.3 release
+notes](docs/RELEASE_NOTES_1.5.3.md) for the Query workspace dark-mode fix. See
+the [SOCx 1.5.2 release
 notes](docs/RELEASE_NOTES_1.5.2.md) for Sentinel and Entra ID user-information
 smart formatting. See the [SOCx 1.5.1 release
 notes](docs/RELEASE_NOTES_1.5.1.md) for improved Splunk smart formatting and
