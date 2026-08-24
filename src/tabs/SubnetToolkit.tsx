@@ -7,7 +7,14 @@ import {
   ShieldExclamationIcon,
   TrashIcon
 } from "@heroicons/react/24/outline"
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState
+} from "react"
 
 import { sendToBackground } from "@plasmohq/messaging"
 import { Storage } from "@plasmohq/storage"
@@ -167,28 +174,33 @@ const InfoField = ({
   help: string
   label: string
   value: React.ReactNode
-}) => (
-  <div className="relative min-w-0 rounded-xl border border-dashed border-socx-border-light px-3 py-2 dark:border-socx-border-dark">
-    <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-socx-muted dark:text-socx-muted-dark">
-      <span>{label}</span>
-      <span className="group relative normal-case tracking-normal">
-        <button
-          type="button"
-          title={help}
-          aria-label={`About ${label}: ${help}`}
-          className="flex rounded-full text-socx-muted transition hover:text-socx-accent focus-visible:outline-none focus-visible:text-socx-accent">
-          <InformationCircleIcon className="h-3.5 w-3.5" />
-        </button>
-        <span
-          role="tooltip"
-          className="pointer-events-none absolute left-0 top-full z-30 mt-1 hidden w-56 rounded-lg border border-socx-border-light bg-white px-3 py-2 text-[11px] font-normal leading-4 normal-case tracking-normal text-socx-ink shadow-lg group-hover:block group-focus-within:block dark:border-socx-border-dark dark:bg-socx-night-soft dark:text-white">
-          {help}
+}) => {
+  const tooltipId = useId()
+
+  return (
+    <div className="relative min-w-0 rounded-xl border border-dashed border-socx-border-light px-3 py-2 dark:border-socx-border-dark">
+      <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-socx-muted dark:text-socx-muted-dark">
+        <span>{label}</span>
+        <span className="group relative normal-case tracking-normal">
+          <button
+            type="button"
+            aria-label={`About ${label}`}
+            aria-describedby={tooltipId}
+            className="flex rounded-full text-socx-muted transition hover:text-socx-accent focus-visible:outline-none focus-visible:text-socx-accent">
+            <InformationCircleIcon className="h-3.5 w-3.5" />
+          </button>
+          <span
+            id={tooltipId}
+            role="tooltip"
+            className="pointer-events-none absolute left-0 top-full z-30 mt-1 hidden w-56 rounded-lg border border-socx-border-light bg-white px-3 py-2 text-[11px] font-normal leading-4 normal-case tracking-normal text-socx-ink shadow-lg group-hover:block group-focus-within:block dark:border-socx-border-dark dark:bg-socx-night-soft dark:text-white">
+            {help}
+          </span>
         </span>
-      </span>
+      </div>
+      <p className="mt-1 break-all font-mono text-xs font-semibold">{value}</p>
     </div>
-    <p className="mt-1 break-all font-mono text-xs font-semibold">{value}</p>
-  </div>
-)
+  )
+}
 
 const SubnetToolkit = () => {
   const [inputText, setInputText] = useState("")
@@ -1020,7 +1032,7 @@ const SubnetToolkit = () => {
               No flagged networks match this view.
             </p>
           ) : (
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid gap-4">
               {visibleGroups.map((group) => {
                 const { info } = group
                 const subnetPayload = subnetResults[info.cidr]

@@ -373,6 +373,10 @@ Run this matrix on all three browsers before a release:
    CIDR-only input must not render **Input IP verdicts** or a pending IP state;
    explicit standalone IPs must render it. Additional intelligence must use the
    same shared **Raw intel**, **Quick facts** and copy presentation as Bulk Check.
+   Network result cards must remain one per row at every viewport width so their
+   full calculator and intelligence details have enough horizontal space. Each
+   information icon must expose only the styled tooltip (hover and keyboard
+   focus), without a second native `title` tooltip.
    On a fresh profile without an ipapi.is key, confirm IP-API is enabled in IP &
    Subnet Intelligence but disabled in Bulk Check and absent from the floating
    result. Add an optional ipapi.is key and verify Bulk enables it by default,
