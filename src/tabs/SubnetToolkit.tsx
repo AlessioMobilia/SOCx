@@ -260,11 +260,6 @@ const SubnetToolkit = () => {
 
   const individualIpSet = useMemo(() => new Set(individualIps), [individualIps])
 
-  const inputAddresses = useMemo(
-    () => Array.from(new Set(targets.map((target) => target.address))),
-    [targets]
-  )
-
   const groupIsFlagged = useCallback(
     (group: NetworkGroup) =>
       isSubnetFlagged(subnetResults[group.info.cidr], confidenceMinimum) ||
@@ -612,15 +607,17 @@ const SubnetToolkit = () => {
 
   const copyTargets = async () => {
     const payload = formatNetworkTargetList(
-      groups.map((group) => group.info.cidr),
-      inputAddresses
+      groups.map((group) => ({
+        subnet: group.info.cidr,
+        inputAddresses: group.members
+      }))
     )
     if (!payload) {
       setMessage("No subnet or input IP targets to copy.")
       return
     }
     await writeIntelClipboardText(payload, {
-      successMessage: "✔️ Subnets and input IPs copied",
+      successMessage: "✔️ Subnets and related input IPs copied",
       errorMessage: "❌ Unable to copy the target lists"
     })
   }

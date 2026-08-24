@@ -398,20 +398,35 @@ export const formatIPNetworkInfo = (
   return lines.join("\n")
 }
 
-export const formatNetworkTargetList = (
-  subnets: string[],
+export type NetworkTargetListGroup = {
+  subnet: string
   inputAddresses: string[]
+}
+
+/** Formats compact targets while preserving the subnet-to-input-IP relation. */
+export const formatNetworkTargetList = (
+  groups: NetworkTargetListGroup[]
 ): string => {
-  const uniqueSubnets = Array.from(new Set(subnets.filter(Boolean)))
-  const uniqueAddresses = Array.from(new Set(inputAddresses.filter(Boolean)))
-  const sections: string[] = []
-
-  if (uniqueSubnets.length > 0) {
-    sections.push(`== Subnets ==\n${uniqueSubnets.join("\n")}`)
+  const groupedAddresses = new Map<string, Set<string>>()
+  for (const group of groups) {
+    if (!group.subnet) continue
+    const addresses = groupedAddresses.get(group.subnet) ?? new Set<string>()
+    group.inputAddresses.filter(Boolean).forEach((address) => {
+      addresses.add(address)
+    })
+    groupedAddresses.set(group.subnet, addresses)
   }
-  if (uniqueAddresses.length > 0) {
-    sections.push(`== Input IPs ==\n${uniqueAddresses.join("\n")}`)
-  }
 
-  return sections.join("\n\n")
+  return Array.from(groupedAddresses.entries())
+    .map(([subnet, addressSet]) => {
+      const addresses = Array.from(addressSet)
+      return [
+        `Subnet: ${subnet}`,
+        "IPs:",
+        ...(addresses.length > 0
+          ? addresses.map((address) => `- ${address}`)
+          : ["- None"])
+      ].join("\n")
+    })
+    .join("\n\n")
 }

@@ -363,7 +363,8 @@ Run this matrix on all three browsers before a release:
    special-use ranges, `/31`, `/32`, `/127`, `/128`, and invalid prefixes.
    Verify masks, broadcast rules, full and usable ranges, large IPv6 counts,
    individual-IP and subnet AbuseIPDB checks, confidence filtering, per-network
-   copy, copy-all, compact target-list copy, copy-flagged, and TXT export.
+   copy, copy-all, compact target-list copy grouped by subnet, copy-flagged, and
+   TXT export.
    AbuseIPDB results should expose the documented block metadata and expandable
    single-IP details, including recent verbose reports when available. A
    CIDR-only input must not render **Input IP verdicts** or a pending IP state;

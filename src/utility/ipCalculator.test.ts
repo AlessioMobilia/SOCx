@@ -125,14 +125,24 @@ describe("IP and subnet calculator", () => {
     expect(report).toContain("Input members (2): 8.8.8.8, 8.8.8.9")
   })
 
-  it("formats compact subnet and original IP lists without details", () => {
+  it("groups every compact input IP list under its subnet", () => {
     expect(
-      formatNetworkTargetList(
-        ["8.8.8.0/24", "8.8.8.0/24", "2001:db8::/64"],
-        ["8.8.8.8", "8.8.8.8", "2001:db8::1"]
-      )
+      formatNetworkTargetList([
+        {
+          subnet: "8.8.8.0/24",
+          inputAddresses: ["8.8.8.8", "8.8.8.8", "8.8.8.9"]
+        },
+        {
+          subnet: "2001:db8::/64",
+          inputAddresses: ["2001:db8::1"]
+        },
+        {
+          subnet: "8.8.8.0/24",
+          inputAddresses: ["8.8.8.10"]
+        }
+      ])
     ).toBe(
-      "== Subnets ==\n8.8.8.0/24\n2001:db8::/64\n\n== Input IPs ==\n8.8.8.8\n2001:db8::1"
+      "Subnet: 8.8.8.0/24\nIPs:\n- 8.8.8.8\n- 8.8.8.9\n- 8.8.8.10\n\nSubnet: 2001:db8::/64\nIPs:\n- 2001:db8::1"
     )
   })
 
