@@ -14,10 +14,12 @@ import { Storage } from "@plasmohq/storage"
 
 import "../styles/tailwind.css"
 
+import UnifiedIntelReport from "../components/UnifiedIntelReport"
 import { writeIntelClipboardText } from "../utility/clipboard"
 import {
   calculateIPNetwork,
   extractNetworkTargets,
+  filterStandaloneIpMembers,
   formatBigInt,
   formatIPNetworkInfo,
   formatNetworkTargetList,
@@ -26,7 +28,6 @@ import {
 import {
   DEFAULT_IPAPI_ENABLED,
   DEFAULT_IPINFO_ENABLED,
-  formatIpEnrichment,
   getIpapiFacts,
   getIpinfoFacts,
   IPAPI_ENABLED_KEY,
@@ -36,11 +37,8 @@ import {
   resolveIpinfoPreference
 } from "../utility/ipEnrichment"
 import { ensureIsDarkMode, persistIsDarkMode } from "../utility/theme"
-import {
-  filterAbuseReportedAddresses,
-  formatAbuseIPDBData,
-  formatSubnetAbuseData
-} from "../utility/utils"
+import { formatUnifiedIntelReport } from "../utility/unifiedIntel"
+import { filterAbuseReportedAddresses } from "../utility/utils"
 
 type NetworkGroup = {
   info: IPNetworkInfo
@@ -104,149 +102,6 @@ const formatAbuseDateTime = (value: unknown): string => {
   if (!value) return ""
   const date = new Date(String(value))
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
-}
-
-const formatAbuseHostnames = (value: unknown): string =>
-  Array.isArray(value) ? value.filter(Boolean).join(", ") : ""
-
-const AbuseFact = ({
-  label,
-  value
-}: {
-  label: string
-  value: React.ReactNode
-}) => {
-  if (value === null || value === undefined || value === "") return null
-  return (
-    <div className="min-w-0 rounded-lg bg-white/70 px-2 py-1.5 dark:bg-socx-night-soft/60">
-      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-socx-muted dark:text-socx-muted-dark">
-        {label}
-      </p>
-      <p className="mt-0.5 break-words text-[11px] font-medium">{value}</p>
-    </div>
-  )
-}
-
-const AbuseDetails = ({ data }: { data: any }) => {
-  if (!data) return null
-  const reports = Array.isArray(data.reports) ? data.reports.slice(0, 5) : []
-  const country =
-    data.countryName && data.countryCode
-      ? `${data.countryName} (${data.countryCode})`
-      : data.countryName || data.countryCode
-  return (
-    <div className="mt-2 border-t border-socx-border-light pt-2 dark:border-socx-border-dark">
-      <div className="grid gap-1.5 sm:grid-cols-2">
-        <AbuseFact
-          label="Abuse score"
-          value={`${Number(data.abuseConfidenceScore) || 0}%`}
-        />
-        <AbuseFact label="Reports" value={data.totalReports ?? 0} />
-        <AbuseFact label="Distinct reporters" value={data.numDistinctUsers} />
-        <AbuseFact
-          label="Last report"
-          value={formatAbuseDateTime(data.lastReportedAt)}
-        />
-        <AbuseFact label="Country" value={country} />
-        <AbuseFact label="ISP" value={data.isp} />
-        <AbuseFact label="Usage" value={data.usageType} />
-        <AbuseFact label="Domain" value={data.domain} />
-        <AbuseFact
-          label="Hostnames"
-          value={formatAbuseHostnames(data.hostnames)}
-        />
-        <AbuseFact label="IP version" value={data.ipVersion} />
-        <AbuseFact
-          label="Public address"
-          value={
-            data.isPublic === true ? "Yes" : data.isPublic === false ? "No" : ""
-          }
-        />
-        <AbuseFact
-          label="Whitelisted"
-          value={
-            data.isWhitelisted === true
-              ? "Yes"
-              : data.isWhitelisted === false
-                ? "No"
-                : "Not evaluated"
-          }
-        />
-        <AbuseFact
-          label="TOR"
-          value={
-            data.isTor === true
-              ? "Detected"
-              : data.isTor === false
-                ? "Not detected"
-                : ""
-          }
-        />
-      </div>
-      {reports.length > 0 && (
-        <details className="mt-2 rounded-lg border border-dashed border-socx-border-light px-2 py-1.5 dark:border-socx-border-dark">
-          <summary className="cursor-pointer text-[11px] font-semibold">
-            Recent reports ({Math.min(reports.length, 5)})
-          </summary>
-          <div className="mt-2 space-y-1.5">
-            {reports.map((report: any, index: number) => (
-              <div
-                key={`${report.reportedAt ?? "report"}-${index}`}
-                className="rounded-lg bg-socx-cloud-soft/70 px-2 py-1.5 dark:bg-socx-panel/70">
-                <p className="font-semibold">
-                  {formatAbuseDateTime(report.reportedAt) ||
-                    `Report ${index + 1}`}
-                </p>
-                {report.comment && (
-                  <p className="mt-0.5 break-words">{report.comment}</p>
-                )}
-                <p className="mt-0.5 text-[10px] text-socx-muted dark:text-socx-muted-dark">
-                  {Array.isArray(report.categories) &&
-                  report.categories.length > 0
-                    ? `Categories: ${report.categories.join(", ")}`
-                    : "Categories unavailable"}
-                  {report.reporterCountryName || report.reporterCountryCode
-                    ? ` • Reporter: ${report.reporterCountryName || report.reporterCountryCode}`
-                    : ""}
-                </p>
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
-    </div>
-  )
-}
-
-const EnrichmentDetails = ({
-  payload,
-  provider
-}: {
-  payload: any
-  provider: "IP-API" | "IPinfo"
-}) => {
-  if (!payload) return null
-  if (payload.error) {
-    return (
-      <p className="mt-1 text-[11px] text-rose-700 dark:text-rose-300">
-        {payload.error}
-      </p>
-    )
-  }
-  const facts =
-    provider === "IP-API" ? getIpapiFacts(payload) : getIpinfoFacts(payload)
-  if (facts.length === 0) return null
-  return (
-    <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
-      {facts.map((fact) => (
-        <AbuseFact
-          key={`${provider}-${fact.label}`}
-          label={fact.label}
-          value={fact.value}
-        />
-      ))}
-    </div>
-  )
 }
 
 const isIpFlagged = (
@@ -402,6 +257,8 @@ const SubnetToolkit = () => {
       ),
     [targets]
   )
+
+  const individualIpSet = useMemo(() => new Set(individualIps), [individualIps])
 
   const inputAddresses = useMemo(
     () => Array.from(new Set(targets.map((target) => target.address))),
@@ -693,41 +550,38 @@ const SubnetToolkit = () => {
   const formatIpIntel = (ip: string): string => {
     const payload = ipResults[ip]
     if (!payload) return ""
-    const sections = [
-      payload.error
-        ? `AbuseIPDB\n- Status: ${payload.error}`
-        : formatAbuseIPDBData(payload.data),
-      payload.Ipapi?.error
-        ? `IP-API\n- Status: ${payload.Ipapi.error}`
-        : formatIpEnrichment("IP-API", payload.Ipapi),
-      payload.IPinfo?.error
-        ? `IPinfo\n- Status: ${payload.IPinfo.error}`
-        : formatIpEnrichment("IPinfo", payload.IPinfo)
-    ].filter(Boolean)
-    return sections.length > 0
-      ? `## ${ip} — IP intelligence\n${sections.join("\n\n")}`
-      : ""
+    const report = formatUnifiedIntelReport({
+      AbuseIPDB: payload.data,
+      Ipapi: payload.Ipapi,
+      IPinfo: payload.IPinfo
+    })
+    return report ? `## ${ip} — IP intelligence\n${report}` : ""
   }
 
   const formatGroup = (group: NetworkGroup, flaggedOnly = false): string => {
     const sections = [formatIPNetworkInfo(group.info, group.members)]
     const subnetPayload = subnetResults[group.info.cidr]
     if (!flaggedOnly || isSubnetFlagged(subnetPayload, confidenceMinimum)) {
-      if (subnetPayload?.error) {
-        sections.push(`AbuseIPDB subnet status: ${subnetPayload.error}`)
-      } else {
-        const formatted = formatSubnetAbuseData(
-          subnetPayload?.data,
-          confidenceMinimum
-        )
-        if (formatted) sections.push(formatted)
-        const representative = formatAbuseIPDBData(subnetPayload?.ipDetails)
-        if (representative) {
-          sections.push(
-            `Representative IP details\n${representative.replace(/^AbuseIPDB\r?\n/, "")}`
-          )
-        }
-      }
+      const subnetData = getSubnetData(subnetPayload)
+      const filteredSubnetResponse = subnetData
+        ? {
+            ...subnetPayload?.data,
+            data: {
+              ...subnetData,
+              reportedAddress: getSubnetReportedAddresses(
+                subnetPayload,
+                confidenceMinimum
+              )
+            }
+          }
+        : subnetPayload?.data
+      const unified = formatUnifiedIntelReport({
+        AbuseIPDB: subnetPayload?.error
+          ? { error: subnetPayload.error }
+          : filteredSubnetResponse,
+        AbuseIPDBRepresentative: subnetPayload?.ipDetails
+      })
+      if (unified) sections.push(unified)
     }
     for (const ip of group.members) {
       if (!flaggedOnly || isIpFlagged(ipResults[ip], confidenceMinimum)) {
@@ -932,45 +786,50 @@ const SubnetToolkit = () => {
                   />
                 </label>
               ))}
-              <div className="grid gap-2 sm:grid-cols-2">
-                {[
-                  {
-                    label: "IP-API enrichment",
-                    helper: "Free anonymous lookup; enabled by default.",
-                    checked: ipapiEnabled,
-                    disabled: false,
-                    set: setIpapiEnabled
-                  },
-                  {
-                    label: "IPinfo enrichment",
-                    helper: hasIpinfoApiKey
-                      ? "Uses the token and plan configured in Options."
-                      : "Add an IPinfo token in Options to enable it.",
-                    checked: ipinfoEnabled,
-                    disabled: !hasIpinfoApiKey,
-                    set: setIpinfoEnabled
-                  }
-                ].map((provider) => (
-                  <label
-                    key={provider.label}
-                    className={`flex items-start justify-between gap-3 rounded-xl border border-socx-border-light px-3 py-2 text-sm dark:border-socx-border-dark ${provider.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
-                    <span>
-                      <span className="block font-semibold">
-                        {provider.label}
-                      </span>
-                      <span className="block text-xs text-socx-muted dark:text-socx-muted-dark">
-                        {provider.helper}
-                      </span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={provider.checked}
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-socx-muted dark:text-socx-muted-dark">
+                  Services
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <span
+                    className={`socx-chip ${checkIndividualIps || checkSubnetBlocks ? "socx-chip-active" : "border-socx-border-light bg-white/90 dark:border-socx-border-dark dark:bg-socx-panel/40"}`}
+                    title="Controlled by the individual IP and subnet check options above.">
+                    AbuseIPDB
+                  </span>
+                  {[
+                    {
+                      label: "IP-API",
+                      enabled: ipapiEnabled,
+                      disabled: false,
+                      toggle: setIpapiEnabled
+                    },
+                    {
+                      label: "IPinfo",
+                      enabled: ipinfoEnabled,
+                      disabled: !hasIpinfoApiKey,
+                      toggle: setIpinfoEnabled
+                    }
+                  ].map((provider) => (
+                    <button
+                      type="button"
+                      key={provider.label}
                       disabled={provider.disabled}
-                      onChange={(event) => provider.set(event.target.checked)}
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-socx-border-light text-socx-accent focus:ring-socx-accent"
-                    />
-                  </label>
-                ))}
+                      title={
+                        provider.disabled
+                          ? "Add the required API key in Options first."
+                          : undefined
+                      }
+                      onClick={() => provider.toggle(!provider.enabled)}
+                      aria-pressed={provider.enabled}
+                      className={`socx-chip disabled:cursor-not-allowed disabled:opacity-60 ${provider.enabled ? "socx-chip-active" : "border-socx-border-light bg-white/90 dark:border-socx-border-dark dark:bg-socx-panel/40"}`}>
+                      {provider.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-socx-muted dark:text-socx-muted-dark">
+                  All returned fields are merged into the same deduplicated
+                  intelligence report.
+                </p>
               </div>
               <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
                 Free plan: IPv4 /24–/32 and IPv6 /64–/128. Paid mode sends
@@ -1172,12 +1031,25 @@ const SubnetToolkit = () => {
                   subnetPayload,
                   confidenceMinimum
                 )
+                const filteredSubnetResponse = getSubnetData(subnetPayload)
+                  ? {
+                      ...subnetPayload?.data,
+                      data: {
+                        ...getSubnetData(subnetPayload),
+                        reportedAddress: reportedAddresses
+                      }
+                    }
+                  : subnetPayload?.data
                 const status = subnetStatus(
                   subnetPayload,
                   isLoading,
                   confidenceMinimum
                 )
-                const flaggedMembers = group.members.filter((ip) =>
+                const groupIndividualIps = filterStandaloneIpMembers(
+                  group.members,
+                  individualIpSet
+                )
+                const flaggedMembers = groupIndividualIps.filter((ip) =>
                   isIpFlagged(ipResults[ip], confidenceMinimum)
                 )
                 return (
@@ -1214,8 +1086,16 @@ const SubnetToolkit = () => {
                     <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       <InfoField
                         help="The original address or addresses supplied by the user that were grouped into this subnet."
-                        label="Input IP"
-                        value={group.members.join(", ")}
+                        label={
+                          groupIndividualIps.length > 0
+                            ? "Input IP"
+                            : "Input subnet"
+                        }
+                        value={
+                          groupIndividualIps.length > 0
+                            ? groupIndividualIps.join(", ")
+                            : info.cidr
+                        }
                       />
                       <InfoField
                         help="Legacy IPv4 class based on the first octet. Modern routing uses CIDR; IPv6 has no address classes."
@@ -1263,11 +1143,16 @@ const SubnetToolkit = () => {
                         value={`${formatBigInt(info.totalAddresses)} / ${formatBigInt(info.usableAddresses)}`}
                       />
                     </div>
-                    <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                    <div
+                      className={`mt-4 grid gap-3 ${
+                        groupIndividualIps.length > 0
+                          ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+                          : ""
+                      }`}>
                       <div className="rounded-2xl border border-socx-border-light bg-socx-cloud-soft/40 p-4 dark:border-socx-border-dark dark:bg-socx-panel/50">
                         <div className="flex items-center justify-between">
                           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-socx-muted dark:text-socx-muted-dark">
-                            AbuseIPDB subnet
+                            Subnet verdict
                           </p>
                           <span
                             className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${STATUS_TONE[status.tone]}`}>
@@ -1280,50 +1165,15 @@ const SubnetToolkit = () => {
                           </p>
                         ) : getSubnetData(subnetResults[info.cidr]) ? (
                           <div className="mt-2 text-xs">
-                            <div className="grid gap-1.5 sm:grid-cols-2">
-                              <AbuseFact
-                                label="Network"
-                                value={
-                                  getSubnetData(subnetResults[info.cidr])
-                                    .networkAddress
-                                }
-                              />
-                              <AbuseFact
-                                label="Netmask"
-                                value={
-                                  getSubnetData(subnetResults[info.cidr])
-                                    .netmask
-                                }
-                              />
-                              <AbuseFact
-                                label="Minimum address"
-                                value={
-                                  getSubnetData(subnetResults[info.cidr])
-                                    .minAddress
-                                }
-                              />
-                              <AbuseFact
-                                label="Maximum address"
-                                value={
-                                  getSubnetData(subnetResults[info.cidr])
-                                    .maxAddress
-                                }
-                              />
-                              <AbuseFact
-                                label="Possible hosts"
-                                value={
-                                  getSubnetData(subnetResults[info.cidr])
-                                    .numPossibleHosts
-                                }
-                              />
-                              <AbuseFact
-                                label="Address space"
-                                value={
-                                  getSubnetData(subnetResults[info.cidr])
-                                    .addressSpaceDesc
-                                }
-                              />
-                            </div>
+                            <UnifiedIntelReport
+                              data={{
+                                AbuseIPDB: filteredSubnetResponse,
+                                AbuseIPDBRepresentative:
+                                  subnetPayload?.ipDetails
+                              }}
+                              copyPrefix={`## ${info.cidr}`}
+                              initialFieldCount={6}
+                            />
                             {reportedAddresses.length > 0 ? (
                               <div className="socx-scroll mt-2 max-h-48 space-y-1.5 overflow-y-auto">
                                 {reportedAddresses.map((entry: any) => (
@@ -1358,16 +1208,6 @@ const SubnetToolkit = () => {
                                 No reported addresses in this block.
                               </p>
                             )}
-                            {subnetResults[info.cidr]?.ipDetails?.data && (
-                              <details className="mt-2 rounded-lg border border-dashed border-socx-border-light px-2 py-1.5 dark:border-socx-border-dark">
-                                <summary className="cursor-pointer text-[11px] font-semibold">
-                                  Representative IP details
-                                </summary>
-                                <AbuseDetails
-                                  data={subnetResults[info.cidr].ipDetails.data}
-                                />
-                              </details>
-                            )}
                           </div>
                         ) : (
                           <p className="mt-2 text-xs text-socx-muted dark:text-socx-muted-dark">
@@ -1376,106 +1216,94 @@ const SubnetToolkit = () => {
                           </p>
                         )}
                       </div>
-                      <div className="rounded-2xl border border-dashed border-socx-border-light p-4 dark:border-socx-border-dark">
-                        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-socx-muted dark:text-socx-muted-dark">
-                          Input IP verdicts
-                        </p>
-                        <div className="mt-2 space-y-1">
-                          {group.members.map((ip) => {
-                            const payload = ipResults[ip]
-                            const data = getIpData(payload)
-                            const flagged = isIpFlagged(
-                              payload,
-                              confidenceMinimum
-                            )
-                            const enrichmentFlagged = [
-                              ...getIpapiFacts(payload?.Ipapi),
-                              ...getIpinfoFacts(payload?.IPinfo)
-                            ].some((fact) => fact.signal)
-                            const hasEnrichment = Boolean(
-                              (payload?.Ipapi && !payload.Ipapi.error) ||
-                              (payload?.IPinfo && !payload.IPinfo.error)
-                            )
-                            return (
-                              <div
-                                key={ip}
-                                className="rounded-lg bg-socx-cloud-soft/70 px-2 py-1 text-xs dark:bg-socx-panel/70">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="break-all font-mono">
-                                    {ip}
-                                  </span>
-                                  <span
-                                    className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${payload?.error && !hasEnrichment ? (payload.skipped ? STATUS_TONE.neutral : STATUS_TONE.error) : flagged ? STATUS_TONE.flagged : data || hasEnrichment ? STATUS_TONE.clean : STATUS_TONE.neutral}`}>
-                                    {payload?.error
-                                      ? payload.skipped
-                                        ? "Not checked"
-                                        : hasEnrichment
-                                          ? "Enriched"
-                                          : "Error"
-                                      : flagged
-                                        ? enrichmentFlagged &&
-                                          !(
-                                            Number(data?.abuseConfidenceScore) >
-                                            0
-                                          )
-                                          ? "Signal detected"
+                      {groupIndividualIps.length > 0 && (
+                        <div className="rounded-2xl border border-dashed border-socx-border-light p-4 dark:border-socx-border-dark">
+                          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-socx-muted dark:text-socx-muted-dark">
+                            Input IP verdicts
+                          </p>
+                          <div className="mt-2 space-y-1">
+                            {groupIndividualIps.map((ip) => {
+                              const payload = ipResults[ip]
+                              const data = getIpData(payload)
+                              const flagged = isIpFlagged(
+                                payload,
+                                confidenceMinimum
+                              )
+                              const enrichmentFlagged = [
+                                ...getIpapiFacts(payload?.Ipapi),
+                                ...getIpinfoFacts(payload?.IPinfo)
+                              ].some((fact) => fact.signal)
+                              const hasEnrichment = Boolean(
+                                (payload?.Ipapi && !payload.Ipapi.error) ||
+                                (payload?.IPinfo && !payload.IPinfo.error)
+                              )
+                              return (
+                                <div
+                                  key={ip}
+                                  className="rounded-lg bg-socx-cloud-soft/70 px-2 py-1 text-xs dark:bg-socx-panel/70">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="break-all font-mono">
+                                      {ip}
+                                    </span>
+                                    <span
+                                      className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${payload?.error && !hasEnrichment ? (payload.skipped ? STATUS_TONE.neutral : STATUS_TONE.error) : flagged ? STATUS_TONE.flagged : data || hasEnrichment ? STATUS_TONE.clean : STATUS_TONE.neutral}`}>
+                                      {payload?.error
+                                        ? payload.skipped
+                                          ? "Not checked"
+                                          : hasEnrichment
+                                            ? "Enriched"
+                                            : "Error"
+                                        : flagged
+                                          ? enrichmentFlagged &&
+                                            !(
+                                              Number(
+                                                data?.abuseConfidenceScore
+                                              ) > 0
+                                            )
+                                            ? "Signal detected"
+                                            : data
+                                              ? `${Number(data.abuseConfidenceScore) || 0}% flagged`
+                                              : "Signal detected"
                                           : data
-                                            ? `${Number(data.abuseConfidenceScore) || 0}% flagged`
-                                            : "Signal detected"
-                                        : data
-                                          ? "Clean"
-                                          : "Pending"}
-                                  </span>
+                                            ? "Clean"
+                                            : isLoading && checkIndividualIps
+                                              ? "Pending"
+                                              : "Not checked"}
+                                    </span>
+                                  </div>
+                                  <div className="mt-2">
+                                    <UnifiedIntelReport
+                                      data={{
+                                        AbuseIPDB: payload?.error
+                                          ? { error: payload.error }
+                                          : payload?.data,
+                                        Ipapi: payload?.Ipapi,
+                                        IPinfo: payload?.IPinfo
+                                      }}
+                                      copyPrefix={`## ${ip}`}
+                                      initialFieldCount={4}
+                                      emptyMessage={
+                                        isLoading
+                                          ? "Services are still collecting intelligence."
+                                          : "No structured intelligence is available for this IP."
+                                      }
+                                    />
+                                  </div>
                                 </div>
-                                {payload?.error && (
-                                  <p className="mt-1 text-[11px] text-socx-muted dark:text-socx-muted-dark">
-                                    {payload.error}
-                                  </p>
-                                )}
-                                {data && (
-                                  <details className="mt-1">
-                                    <summary className="cursor-pointer text-[11px] font-semibold text-socx-muted hover:text-socx-accent dark:text-socx-muted-dark">
-                                      Show AbuseIPDB details
-                                    </summary>
-                                    <AbuseDetails data={data} />
-                                  </details>
-                                )}
-                                {payload?.Ipapi && (
-                                  <details className="mt-1">
-                                    <summary className="cursor-pointer text-[11px] font-semibold text-socx-muted hover:text-socx-accent dark:text-socx-muted-dark">
-                                      Show IP-API details
-                                    </summary>
-                                    <EnrichmentDetails
-                                      payload={payload.Ipapi}
-                                      provider="IP-API"
-                                    />
-                                  </details>
-                                )}
-                                {payload?.IPinfo && (
-                                  <details className="mt-1">
-                                    <summary className="cursor-pointer text-[11px] font-semibold text-socx-muted hover:text-socx-accent dark:text-socx-muted-dark">
-                                      Show IPinfo details
-                                    </summary>
-                                    <EnrichmentDetails
-                                      payload={payload.IPinfo}
-                                      provider="IPinfo"
-                                    />
-                                  </details>
-                                )}
-                              </div>
-                            )
-                          })}
+                              )
+                            })}
+                          </div>
+                          {flaggedMembers.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => copyReport([group], true)}
+                              className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-rose-700 hover:text-rose-500 dark:text-rose-300">
+                              <ShieldExclamationIcon className="h-4 w-4" />
+                              Copy flagged in this subnet
+                            </button>
+                          )}
                         </div>
-                        {flaggedMembers.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => copyReport([group], true)}
-                            className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-rose-700 hover:text-rose-500 dark:text-rose-300">
-                            <ShieldExclamationIcon className="h-4 w-4" />
-                            Copy flagged in this subnet
-                          </button>
-                        )}
-                      </div>
+                      )}
                     </div>
                     <details className="mt-4 rounded-2xl border border-dashed border-socx-border-light px-4 py-3 text-xs dark:border-socx-border-dark">
                       <summary className="cursor-pointer font-semibold text-socx-muted dark:text-socx-muted-dark">

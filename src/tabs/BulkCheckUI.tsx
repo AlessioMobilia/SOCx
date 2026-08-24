@@ -9,27 +9,13 @@ import {
 } from "@heroicons/react/24/outline"
 import React, { useMemo, useState } from "react"
 
+import UnifiedIntelReport from "../components/UnifiedIntelReport"
 import { writeIntelClipboardText } from "../utility/clipboard"
-import {
-  classifyIntelTextLine,
-  getNvdCve,
-  getNvdCvss,
-  type IntelTone
-} from "../utility/intelFormatting"
-import {
-  formatIOCClipboardEntry,
-  parseAndFormatResults
-} from "../utility/utils"
+import { formatIOCClipboardEntry } from "../utility/utils"
 import type { BulkCheckSummaryRow, BulkStatusKind } from "./bulk-check.types"
 import {
-  applyServiceSeverity,
-  deriveAbuseSeverity,
-  deriveNvdSeverity,
-  deriveVirusTotalSeverity,
-  extractProxyCheckDetails,
   getSeverityLevel,
   getVerdict,
-  isAffirmativeFlag,
   VERDICT_LABEL,
   type BulkVerdict,
   type Severity
@@ -75,55 +61,6 @@ interface BulkCheckUIProps {
   iocSummaries: BulkCheckSummaryRow[]
 }
 
-const SERVICE_STATUS_PILL: Record<HighlightStatus, string> = {
-  pending: "bg-slate-500/20 text-slate-100",
-  clean: "bg-emerald-500/15 text-emerald-100",
-  flagged: "bg-amber-500/15 text-amber-100",
-  error: "bg-slate-500/20 text-slate-100",
-  skipped:
-    "bg-socx-cloud-soft/70 text-socx-muted dark:bg-socx-panel/50 dark:text-socx-muted-dark",
-  "flagged-high": "bg-rose-500/30 text-rose-50",
-  "flagged-medium": "bg-amber-500/30 text-amber-50"
-}
-
-const SERVICE_CARD_TONE: Record<HighlightStatus, string> = {
-  pending:
-    "border-slate-500/30 bg-slate-500/5 dark:border-slate-400/40 dark:bg-socx-panel/40",
-  clean:
-    "border-emerald-500/30 bg-emerald-500/5 dark:border-emerald-400/30 dark:bg-emerald-500/10",
-  flagged:
-    "border-amber-500/30 bg-amber-500/5 dark:border-amber-400/40 dark:bg-amber-500/10",
-  error:
-    "border-slate-500/40 bg-slate-500/10 dark:border-slate-400/40 dark:bg-slate-700/30",
-  skipped:
-    "border-socx-border-light bg-socx-cloud-soft/50 dark:border-socx-border-dark dark:bg-socx-panel/40",
-  "flagged-high":
-    "border-rose-500/40 bg-rose-500/10 dark:border-rose-400/40 dark:bg-rose-500/20",
-  "flagged-medium":
-    "border-amber-500/40 bg-amber-500/10 dark:border-amber-400/40 dark:bg-amber-500/20"
-}
-
-const SERVICE_STATUS_LABEL: Record<HighlightStatus, string> = {
-  pending: "PENDING",
-  clean: "CLEAN",
-  flagged: "LOW",
-  error: "ERROR",
-  skipped: "SKIPPED",
-  "flagged-high": "HIGH",
-  "flagged-medium": "MEDIUM"
-}
-
-type HighlightStatus = BulkStatusKind | "flagged-high" | "flagged-medium"
-
-type ServiceHighlight = {
-  label: string
-  status: HighlightStatus
-  headline: string
-}
-
-const getServiceStatus = (entry: BulkCheckSummaryRow, serviceName: string) =>
-  entry.serviceStatuses.find((service) => service.name === serviceName)
-
 const VERDICT_FILTERS: (BulkVerdict | "all")[] = [
   "all",
   "malicious",
@@ -142,173 +79,6 @@ const VERDICT_BADGE: Record<BulkVerdict, string> = {
   error: "bg-slate-500/25 text-slate-900 dark:text-slate-100",
   skipped:
     "bg-socx-cloud-soft/80 text-socx-muted dark:bg-socx-panel/60 dark:text-socx-muted-dark"
-}
-
-const INTEL_TEXT_TONE: Record<IntelTone, string> = {
-  danger: "text-rose-700 dark:text-rose-300",
-  warning: "text-amber-700 dark:text-amber-300",
-  success: "text-emerald-700 dark:text-emerald-300",
-  neutral: "text-socx-ink dark:text-white"
-}
-
-const INTEL_PILL_TONE: Record<IntelTone, string> = {
-  danger: "bg-rose-500/15 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200",
-  warning:
-    "bg-amber-400/20 text-amber-900 dark:bg-amber-400/15 dark:text-amber-100",
-  success:
-    "bg-emerald-500/15 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200",
-  neutral:
-    "bg-socx-cloud-soft text-socx-ink dark:bg-socx-panel/70 dark:text-white"
-}
-
-const buildVirusTotalHighlight = (
-  entry: BulkCheckSummaryRow
-): ServiceHighlight => {
-  const status = getServiceStatus(entry, "VirusTotal")
-  if (!status) {
-    return {
-      label: "VirusTotal",
-      status: "skipped",
-      headline: "Not selected"
-    }
-  }
-
-  const payload = entry.result?.VirusTotal
-  if (payload?.error) {
-    return {
-      label: "VirusTotal",
-      status: "error",
-      headline:
-        typeof payload.error === "string" ? payload.error : "Fetch failed"
-    }
-  }
-
-  const attributes = payload?.data?.attributes
-  const stats = attributes?.last_analysis_stats
-  if (!stats) {
-    return {
-      label: "VirusTotal",
-      status: status.status,
-      headline:
-        status.status === "pending" ? "Awaiting last analysis..." : status.text
-    }
-  }
-
-  const malicious = Number(stats.malicious) || 0
-  const suspicious = Number(stats.suspicious) || 0
-
-  const severityStatus = applyServiceSeverity(
-    status.status,
-    deriveVirusTotalSeverity(payload)
-  )
-
-  return {
-    label: "VirusTotal",
-    status: severityStatus,
-    headline: `${malicious} malicious • ${suspicious} suspicious`
-  }
-}
-
-const buildAbuseHighlight = (entry: BulkCheckSummaryRow): ServiceHighlight => {
-  const status = getServiceStatus(entry, "AbuseIPDB")
-  if (!status) {
-    return {
-      label: "AbuseIPDB",
-      status: "skipped",
-      headline: "Not selected"
-    }
-  }
-
-  const payload = entry.result?.AbuseIPDB
-  if (payload?.skipped) {
-    return {
-      label: "AbuseIPDB",
-      status: "skipped",
-      headline:
-        typeof payload.error === "string" ? payload.error : "Not applicable"
-    }
-  }
-  if (payload?.error) {
-    return {
-      label: "AbuseIPDB",
-      status: "error",
-      headline:
-        typeof payload.error === "string" ? payload.error : "Fetch failed"
-    }
-  }
-
-  const data = payload?.data
-  if (!data) {
-    return {
-      label: "AbuseIPDB",
-      status: status.status,
-      headline:
-        status.status === "pending" ? "Awaiting response..." : status.text
-    }
-  }
-
-  if (Array.isArray(data.reportedAddress)) {
-    const reported = data.reportedAddress.length
-    return {
-      label: "AbuseIPDB",
-      status: applyServiceSeverity(status.status, deriveAbuseSeverity(payload)),
-      headline: `${reported} reported IP${reported === 1 ? "" : "s"} in block`
-    }
-  }
-
-  const score = Number(data.abuseConfidenceScore) || 0
-  const reports = Number(data.totalReports) || 0
-
-  const severityStatus = applyServiceSeverity(
-    status.status,
-    deriveAbuseSeverity(payload)
-  )
-
-  return {
-    label: "AbuseIPDB",
-    status: severityStatus,
-    headline: `${score}% confidence • ${reports} reports`
-  }
-}
-
-const buildNvdHighlight = (entry: BulkCheckSummaryRow): ServiceHighlight => {
-  const status = getServiceStatus(entry, "NVD")
-  if (!status) {
-    return { label: "NVD", status: "skipped", headline: "Not selected" }
-  }
-  const payload = entry.result?.NVD
-  if (payload?.error) {
-    return {
-      label: "NVD",
-      status: "error",
-      headline:
-        typeof payload.error === "string" ? payload.error : "Fetch failed"
-    }
-  }
-  const cve = getNvdCve(payload)
-  const cvss = getNvdCvss(payload)
-  if (!cve) {
-    return {
-      label: "NVD",
-      status: status.status,
-      headline:
-        status.status === "pending" ? "Awaiting CVE data..." : status.text
-    }
-  }
-  const headline = cvss
-    ? `CVSS ${cvss.score.toFixed(1)} ${cvss.severity || "unrated"}${cve.cisaExploitAdd ? " • CISA KEV" : ""}`
-    : `${cve.vulnStatus || "Record found"}${cve.cisaExploitAdd ? " • CISA KEV" : ""}`
-  return {
-    label: "NVD",
-    status: applyServiceSeverity(status.status, deriveNvdSeverity(payload)),
-    headline
-  }
-}
-
-type QuickFact = {
-  label: string
-  value?: string
-  tone?: IntelTone
 }
 
 const CARD_TONE: Record<Severity, string> = {
@@ -337,147 +107,6 @@ const getBadgeClass = (entry: BulkCheckSummaryRow): string => {
     skipped: "bg-socx-muted/10 text-socx-muted-dark dark:text-socx-muted"
   }
   return map[entry.statusKind] ?? map.pending
-}
-
-const buildQuickFacts = (entry: BulkCheckSummaryRow): QuickFact[] => {
-  const highlights: QuickFact[] = []
-  const regularFacts: QuickFact[] = []
-  const abuseData = entry.result?.AbuseIPDB?.data
-  const nvdData = entry.result?.NVD
-  const nvdCve = getNvdCve(nvdData)
-  const nvdCvss = getNvdCvss(nvdData)
-  const ipapiData = entry.result?.Ipapi?.data ?? entry.result?.Ipapi
-  const ipinfoData = entry.result?.IPinfo?.data ?? entry.result?.IPinfo
-  const { proxyPayload, proxyDetections } = extractProxyCheckDetails(entry)
-
-  const addFact = (
-    label: string,
-    value: unknown,
-    options?: { tone?: IntelTone }
-  ) => {
-    if (
-      value === null ||
-      value === undefined ||
-      value === "" ||
-      value === "N/A"
-    ) {
-      return
-    }
-    const payload: QuickFact = {
-      label,
-      ...(value !== undefined &&
-      value !== null &&
-      value !== "" &&
-      value !== "N/A"
-        ? { value: String(value) }
-        : {})
-    }
-    if (options?.tone && options.tone !== "neutral") {
-      payload.tone = options.tone
-      highlights.push(payload)
-    } else {
-      payload.tone = options?.tone ?? "neutral"
-      regularFacts.push(payload)
-    }
-  }
-
-  if (nvdCve) {
-    addFact(
-      "CVSS",
-      nvdCvss
-        ? `${nvdCvss.score.toFixed(1)} ${nvdCvss.severity || "unrated"}`
-        : null,
-      {
-        tone:
-          (nvdCvss?.score ?? 0) >= 7
-            ? "danger"
-            : (nvdCvss?.score ?? 0) >= 4
-              ? "warning"
-              : "neutral"
-      }
-    )
-    addFact("Status", nvdCve.vulnStatus)
-    if (nvdCve.cisaExploitAdd) {
-      addFact("CISA KEV", `Since ${nvdCve.cisaExploitAdd}`, { tone: "danger" })
-    }
-  }
-
-  if (Array.isArray(abuseData?.reportedAddress)) {
-    addFact("Reported IPs", abuseData.reportedAddress.length, {
-      tone: abuseData.reportedAddress.length > 0 ? "warning" : "success"
-    })
-    addFact("Range start", abuseData.minAddress)
-    addFact("Range end", abuseData.maxAddress)
-  }
-
-  addFact(
-    "Country",
-    abuseData?.countryCode ??
-      ipapiData?.location?.country_code ??
-      ipapiData?.country_code ??
-      ipapiData?.country ??
-      ipinfoData?.geo?.country_code ??
-      ipinfoData?.geo?.country
-  )
-  addFact(
-    "ISP",
-    abuseData?.isp ??
-      ipapiData?.company?.name ??
-      ipapiData?.company_name ??
-      ipinfoData?.as?.name
-  )
-  addFact(
-    "Domain",
-    abuseData?.domain ??
-      entry.result?.VirusTotal?.data?.attributes?.meaningful_name ??
-      entry.result?.VirusTotal?.data?.attributes?.last_https_certificate
-        ?.subject?.CN
-  )
-
-  const vpnService =
-    ipapiData?.vpn?.service ??
-    (ipapiData?.is_vpn === true ? "Detected" : null) ??
-    (ipinfoData?.anonymous?.is_vpn === true ? "Detected" : null) ??
-    (proxyDetections?.vpn === true ? "Detected" : null)
-  if (vpnService) {
-    addFact("VPN", vpnService, { tone: "warning" })
-  }
-
-  if (
-    ipapiData?.is_tor === true ||
-    ipinfoData?.anonymous?.is_tor === true ||
-    proxyDetections?.tor === true
-  ) {
-    addFact("TOR", "Detected", { tone: "warning" })
-  }
-
-  const proxyValue = proxyPayload?.proxy ?? proxyDetections?.proxy
-  if (proxyValue !== undefined) {
-    const proxyDetected = isAffirmativeFlag(proxyValue)
-    addFact(
-      "Proxy",
-      typeof proxyValue === "boolean"
-        ? proxyValue
-          ? "Detected"
-          : "Not detected"
-        : proxyValue,
-      { tone: proxyDetected ? "warning" : "success" }
-    )
-  }
-
-  if (abuseData?.isWhitelisted === true) {
-    addFact("Whitelisted", "Yes", { tone: "success" })
-  }
-
-  if (typeof proxyDetections?.risk === "number" && proxyDetections.risk > 0) {
-    addFact("Risk score", proxyDetections.risk)
-  }
-
-  if (proxyPayload?.operator?.name) {
-    addFact("Operator", proxyPayload.operator.name)
-  }
-
-  return [...highlights, ...regularFacts].slice(0, 4)
 }
 
 const BulkCheckUI: React.FC<BulkCheckUIProps> = ({
@@ -711,72 +340,6 @@ const BulkCheckUI: React.FC<BulkCheckUIProps> = ({
               />
             </div>
 
-            <div className="space-y-3 rounded-2xl border border-socx-border-light bg-white/80 p-4 dark:border-socx-border-dark dark:bg-socx-panel/50">
-              <div>
-                <p className="text-sm font-semibold">IP enrichments</p>
-                <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
-                  Applied only to public IP addresses. Provider errors remain
-                  isolated from the other checks.
-                </p>
-              </div>
-              {[
-                {
-                  label: "IP-API",
-                  helper:
-                    "Free anonymous lookup; optional key configured in Options.",
-                  enabled: ipapiEnabled,
-                  disabled: false,
-                  toggle: onIpapiToggle
-                },
-                {
-                  label: "IPinfo",
-                  helper: hasIpinfoApiKey
-                    ? "Uses the IPinfo token and plan configured in Options."
-                    : "Add an IPinfo token in Options to enable this provider.",
-                  enabled: ipinfoEnabled,
-                  disabled: !hasIpinfoApiKey,
-                  toggle: onIpinfoToggle
-                },
-                {
-                  label: "ProxyCheck",
-                  helper:
-                    "Adds VPN/proxy classification with its configured key.",
-                  enabled: proxyCheckEnabled,
-                  disabled: false,
-                  toggle: onProxyCheckToggle
-                }
-              ].map((provider) => (
-                <div
-                  key={provider.label}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-socx-border-light px-3 py-2 dark:border-socx-border-dark">
-                  <div>
-                    <p className="text-sm font-semibold">{provider.label}</p>
-                    <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
-                      {provider.helper}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-label={`Enable ${provider.label} enrichment`}
-                    aria-checked={provider.enabled}
-                    disabled={provider.disabled}
-                    onClick={() => provider.toggle(!provider.enabled)}
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition ${
-                      provider.enabled
-                        ? "border-socx-accent bg-socx-accent/80"
-                        : "border-socx-border-light bg-white dark:border-socx-border-dark dark:bg-socx-panel"
-                    } ${provider.disabled ? "cursor-not-allowed opacity-40" : ""}`}>
-                    <span
-                      className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${
-                        provider.enabled ? "translate-x-5" : "translate-x-1"
-                      }`}
-                    />
-                  </button>
-                </div>
-              ))}
-            </div>
-
             <div className="flex flex-col gap-2">
               {isLoading ? (
                 <button
@@ -888,17 +451,51 @@ const BulkCheckUI: React.FC<BulkCheckUIProps> = ({
               <p className="text-xs font-semibold uppercase tracking-[0.3em] text-socx-muted dark:text-socx-muted-dark">
                 Services
               </p>
+              <p className="mt-1 text-xs text-socx-muted dark:text-socx-muted-dark">
+                Select every provider from one place. IP enrichments apply only
+                to public IP addresses.
+              </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {["VirusTotal", "AbuseIPDB", "NVD"].map((service) => {
-                  const checked = selectedServices.includes(service)
+                {[
+                  ...["VirusTotal", "AbuseIPDB", "NVD"].map((label) => ({
+                    label,
+                    enabled: selectedServices.includes(label),
+                    disabled: false,
+                    toggle: (value: boolean) => onServiceToggle(label, value)
+                  })),
+                  {
+                    label: "IP-API",
+                    enabled: ipapiEnabled,
+                    disabled: false,
+                    toggle: onIpapiToggle
+                  },
+                  {
+                    label: "IPinfo",
+                    enabled: ipinfoEnabled,
+                    disabled: !hasIpinfoApiKey,
+                    toggle: onIpinfoToggle
+                  },
+                  {
+                    label: "ProxyCheck",
+                    enabled: proxyCheckEnabled,
+                    disabled: false,
+                    toggle: onProxyCheckToggle
+                  }
+                ].map((service) => {
                   return (
                     <button
                       type="button"
-                      key={service}
-                      onClick={(event) => onServiceToggle(service, !checked)}
-                      className={`socx-chip ${checked ? "socx-chip-active" : "border-socx-border-light bg-white/90 dark:border-socx-border-dark dark:bg-socx-panel/40"}`}
-                      aria-pressed={checked}>
-                      {service}
+                      key={service.label}
+                      disabled={service.disabled}
+                      title={
+                        service.disabled
+                          ? "Add the required API key in Options first."
+                          : undefined
+                      }
+                      onClick={() => service.toggle(!service.enabled)}
+                      className={`socx-chip disabled:cursor-not-allowed disabled:opacity-40 ${service.enabled ? "socx-chip-active" : "border-socx-border-light bg-white/90 dark:border-socx-border-dark dark:bg-socx-panel/40"}`}
+                      aria-pressed={service.enabled}>
+                      {service.label}
                     </button>
                   )
                 })}
@@ -1043,16 +640,6 @@ const BulkCheckUI: React.FC<BulkCheckUIProps> = ({
                 const severity = getSeverityLevel(entry)
                 const verdict = verdictByIoc.get(entry.ioc) ?? "skipped"
                 const badgeClass = getBadgeClass(entry)
-                const formatted = entry.result
-                  ? parseAndFormatResults(entry.result)
-                  : ""
-                const clipboardFormatted = entry.result
-                  ? formatIOCClipboardEntry(entry.ioc, entry.result)
-                  : ""
-                const vtHighlight = buildVirusTotalHighlight(entry)
-                const abuseHighlight = buildAbuseHighlight(entry)
-                const nvdHighlight = buildNvdHighlight(entry)
-                const quickFacts = buildQuickFacts(entry)
                 const cardTone = CARD_TONE[severity]
                 const flaggedServiceText = entry.serviceStatuses.find(
                   (service) => service.status === "flagged"
@@ -1095,97 +682,16 @@ const BulkCheckUI: React.FC<BulkCheckUIProps> = ({
                       </p>
                     )}
 
-                    <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-                      <div className="rounded-2xl border border-socx-border-light bg-socx-cloud-soft/40 px-4 py-3 dark:border-socx-border-dark dark:bg-socx-panel/50">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-socx-muted dark:text-socx-muted-dark">
-                            Raw intel
-                          </p>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!clipboardFormatted) {
-                                return
-                              }
-                              await writeIntelClipboardText(
-                                clipboardFormatted,
-                                {
-                                  successMessage: "✔️ Raw intelligence copied"
-                                }
-                              )
-                            }}
-                            disabled={!clipboardFormatted}
-                            className="inline-flex items-center gap-1 rounded-full border border-socx-border-light px-2.5 py-1 text-[11px] font-semibold text-socx-muted transition hover:border-socx-accent hover:text-socx-accent disabled:cursor-not-allowed disabled:opacity-50 dark:border-socx-border-dark">
-                            <ClipboardDocumentListIcon className="h-3.5 w-3.5" />
-                            Copy
-                          </button>
-                        </div>
-                        <pre className="socx-scroll mt-2 whitespace-pre-wrap break-words break-all rounded-xl bg-white/70 px-3 py-2 text-[11px] dark:bg-socx-panel/70">
-                          {formatted ? (
-                            formatted.split("\n").map((line, index) => (
-                              <span
-                                key={`${entry.ioc}-intel-line-${index}`}
-                                className={`block ${INTEL_TEXT_TONE[classifyIntelTextLine(line)]}`}>
-                                {line || " "}
-                              </span>
-                            ))
-                          ) : (
-                            <span className={INTEL_TEXT_TONE.neutral}>
-                              No structured intel yet.
-                            </span>
-                          )}
-                        </pre>
-                      </div>
-
-                      <div className="space-y-3">
-                        <div className="space-y-3">
-                          {[vtHighlight, abuseHighlight, nvdHighlight].map(
-                            (highlight) => (
-                              <div
-                                key={`${entry.ioc}-${highlight.label}`}
-                                className={`rounded-2xl border ${SERVICE_CARD_TONE[highlight.status]} p-4`}>
-                                <div className="flex items-center justify-between text-xs uppercase tracking-[0.2em] text-socx-muted dark:text-socx-muted-dark">
-                                  <span>{highlight.label}</span>
-                                  <span
-                                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${SERVICE_STATUS_PILL[highlight.status]}`}>
-                                    {SERVICE_STATUS_LABEL[highlight.status]}
-                                  </span>
-                                </div>
-                                <p className="mt-2 text-sm font-semibold">
-                                  {highlight.headline}
-                                </p>
-                              </div>
-                            )
-                          )}
-                        </div>
-
-                        <div className="rounded-2xl border border-dashed border-socx-border-light px-4 py-3 dark:border-socx-border-dark">
-                          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-socx-muted dark:text-socx-muted-dark">
-                            Quick facts
-                          </p>
-                          {quickFacts.length > 0 ? (
-                            <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                              {quickFacts.map((fact, index) => {
-                                const tone = fact.tone ?? "neutral"
-                                return (
-                                  <span
-                                    key={`${entry.ioc}-${fact.label}-${index}`}
-                                    className={`rounded-full px-3 py-1 ${INTEL_PILL_TONE[tone]}`}>
-                                    <span className="font-semibold">
-                                      {fact.label}:
-                                    </span>{" "}
-                                    {fact.value}
-                                  </span>
-                                )
-                              })}
-                            </div>
-                          ) : (
-                            <p className="mt-2 text-xs text-socx-muted dark:text-socx-muted-dark">
-                              No enrichment available yet.
-                            </p>
-                          )}
-                        </div>
-                      </div>
+                    <div className="mt-4">
+                      <UnifiedIntelReport
+                        data={entry.result}
+                        copyPrefix={`## ${entry.ioc}`}
+                        emptyMessage={
+                          entry.isPending
+                            ? "Services are still collecting intelligence."
+                            : "No structured intelligence is available for this IOC."
+                        }
+                      />
                     </div>
                   </div>
                 )

@@ -18,6 +18,10 @@ export type IntelSummary = {
   sections: IntelSection[]
 }
 
+export type FlattenedIntelField = IntelField & {
+  section: string
+}
+
 const clean = (value: unknown): string =>
   value === null || value === undefined
     ? ""
@@ -663,7 +667,9 @@ export const buildNvdIntel = (payload: any): IntelSummary | null => {
   }
 }
 
-export const formatIntelSummary = (summary: IntelSummary): string => {
+export const flattenIntelSummary = (
+  summary: IntelSummary
+): FlattenedIntelField[] => {
   const contextualizeLabel = (section: string, label: string): string => {
     if (section === "HTTPS certificate") return `Certificate ${label}`
     if (section === "Digital signature") {
@@ -690,7 +696,7 @@ export const formatIntelSummary = (summary: IntelSummary): string => {
     label: contextualizeLabel(field.section, field.label)
   }))
   const labelOccurrences = new Map<string, number>()
-  const fields = flattened.map((field) => {
+  return flattened.map((field) => {
     const normalizedLabel = field.label.toLowerCase()
     const occurrence = labelOccurrences.get(normalizedLabel) ?? 0
     labelOccurrences.set(normalizedLabel, occurrence + 1)
@@ -698,6 +704,10 @@ export const formatIntelSummary = (summary: IntelSummary): string => {
       ? field
       : { ...field, label: `${field.section} ${field.label}` }
   })
+}
+
+export const formatIntelSummary = (summary: IntelSummary): string => {
+  const fields = flattenIntelSummary(summary)
   const labels = fields.map((field) => `${field.label}:`)
   const width = Math.max(0, ...labels.map((label) => label.length))
   const lines: string[] = [summary.title]

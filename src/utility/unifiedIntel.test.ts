@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  buildUnifiedIntelFacts,
+  formatUnifiedIntelReport
+} from "./unifiedIntel"
+import { buildUnifiedExportTable } from "./utils"
+
+describe("unified intelligence report", () => {
+  it("merges providers into one deduplicated field list", () => {
+    const data = {
+      AbuseIPDB: {
+        data: {
+          ipAddress: "8.8.8.8",
+          abuseConfidenceScore: 10,
+          totalReports: 2,
+          countryCode: "US",
+          isp: "Example Network"
+        }
+      },
+      Ipapi: {
+        ip: "8.8.8.8",
+        location: { country_code: "US" },
+        company: { name: "Example Network" },
+        is_proxy: true
+      },
+      IPinfo: {
+        ip: "8.8.8.8",
+        geo: { country_code: "US" },
+        as: { name: "Example Network" }
+      }
+    }
+
+    const facts = buildUnifiedIntelFacts(data)
+    expect(facts.filter((fact) => fact.label === "IP")).toHaveLength(1)
+    expect(facts).toContainEqual(
+      expect.objectContaining({ label: "Proxy", value: "Yes" })
+    )
+    const report = formatUnifiedIntelReport(data)
+    expect(report).toContain("Unified intelligence report")
+    expect(report).not.toContain("\nIP-API\n")
+    expect(report).not.toContain("\nIPinfo\n")
+  })
+
+  it("keeps provider failures inline without creating provider sections", () => {
+    const report = formatUnifiedIntelReport({
+      Ipapi: { error: "Quota exceeded" },
+      IPinfo: { error: "Invalid token" }
+    })
+    expect(report).toContain("IP-API status:")
+    expect(report).toContain("IPinfo status:")
+  })
+
+  it("builds one export table instead of provider-specific tables", () => {
+    const table = buildUnifiedExportTable({
+      "8.8.8.8": {
+        AbuseIPDB: {
+          data: { ipAddress: "8.8.8.8", abuseConfidenceScore: 0 }
+        },
+        Ipapi: { company_name: "Example Network" }
+      }
+    })
+
+    expect(table[0][0]).toBe("IOC")
+    expect(table[0]).toContain("Abuse score")
+    expect(table[0]).toContain("Company")
+    expect(table).toHaveLength(2)
+  })
+})

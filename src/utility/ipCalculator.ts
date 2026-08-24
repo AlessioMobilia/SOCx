@@ -39,6 +39,12 @@ export type ExtractedNetworkTarget = {
   explicitPrefix: boolean
 }
 
+/** Keeps CIDR base addresses out of the standalone-IP result surface. */
+export const filterStandaloneIpMembers = (
+  members: string[],
+  standaloneIps: ReadonlySet<string>
+): string[] => members.filter((member) => standaloneIps.has(member))
+
 const IPV4_BITS = 32n
 const IPV6_BITS = 128n
 const IPV4_MAX = (1n << IPV4_BITS) - 1n

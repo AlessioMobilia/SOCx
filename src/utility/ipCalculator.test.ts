@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   calculateIPNetwork,
   extractNetworkTargets,
+  filterStandaloneIpMembers,
   formatIPNetworkInfo,
   formatNetworkTargetList
 } from "./ipCalculator"
@@ -14,6 +15,18 @@ import {
 } from "./utils"
 
 describe("IP and subnet calculator", () => {
+  it("does not treat a CIDR base address as a standalone input IP", () => {
+    expect(filterStandaloneIpMembers(["192.0.2.0"], new Set<string>())).toEqual(
+      []
+    )
+    expect(
+      filterStandaloneIpMembers(
+        ["192.0.2.0", "192.0.2.8"],
+        new Set(["192.0.2.8"])
+      )
+    ).toEqual(["192.0.2.8"])
+  })
+
   it("calculates a conventional IPv4 subnet without signed integer errors", () => {
     const info = calculateIPNetwork("192.168.1.130", 26)
 

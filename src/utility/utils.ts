@@ -13,13 +13,17 @@ import {
   getNvdCve,
   getVirusTotalSignatureFields
 } from "./intelFormatting"
-import { formatIpEnrichment, getIpinfoFacts } from "./ipEnrichment"
+import { getIpinfoFacts } from "./ipEnrichment"
 import {
   formatSmartSelection,
   formatSmartSelectionSnapshot,
   type SmartSelectionSnapshot
 } from "./smartFormatting"
 import { showToast } from "./toast"
+import {
+  buildUnifiedIntelFacts,
+  formatUnifiedIntelReport
+} from "./unifiedIntel"
 import { visualSelectionText } from "./visualFormatting"
 
 export { showToast } from "./toast"
@@ -1048,51 +1052,7 @@ export const exportSubnetCheckToExcel = (
  * @returns Stringa formattata.
  */
 export const parseAndFormatResults = (data: any): string => {
-  const lines: string[] = []
-  console.log("Data:", data)
-
-  const ipIntelSignals = collectIpIntelSignals(
-    data?.Ipapi,
-    data?.ProxyCheck,
-    data?.IPinfo
-  )
-  console.log("IP Intel Signals:", ipIntelSignals)
-
-  if (data?.AbuseIPDB?.data || ipIntelSignals.length > 0) {
-    const abusePayload = data?.AbuseIPDB?.data
-    lines.push(
-      (Array.isArray(abusePayload?.reportedAddress)
-        ? formatSubnetAbuseData(data.AbuseIPDB)
-        : formatAbuseIPDBData(data?.AbuseIPDB, ipIntelSignals)
-      ).replace(/^AbuseIPDB\r?\n/, "")
-    )
-    lines.push("") // Separazione
-  }
-
-  const enrichmentSections = [
-    data?.Ipapi?.error
-      ? `IP-API\n- Status: ${data.Ipapi.error}`
-      : formatIpEnrichment("IP-API", data?.Ipapi),
-    data?.IPinfo?.error
-      ? `IPinfo\n- Status: ${data.IPinfo.error}`
-      : formatIpEnrichment("IPinfo", data?.IPinfo)
-  ].filter(Boolean)
-  if (enrichmentSections.length > 0) {
-    lines.push(...enrichmentSections, "")
-  }
-
-  if (data?.VirusTotal?.data) {
-    lines.push(
-      formatVirusTotalData(data.VirusTotal).replace(/^VirusTotal\r?\n/, "")
-    )
-  }
-
-  if (data?.NVD?.vulnerabilities?.length) {
-    if (lines.length > 0) lines.push("")
-    lines.push(formatNvdData(data.NVD))
-  }
-
-  return lines.join("\n").trim()
+  return formatUnifiedIntelReport(data)
 }
 
 export const formatIOCClipboardEntry = (ioc: string, data: any): string => {
@@ -1867,12 +1827,28 @@ export const buildExportTables = (
   return { virusTotal, abuseIPDB, nvd }
 }
 
-export const exportResultsByEngine = (results: { [key: string]: any }) => {
-  const { virusTotal, abuseIPDB, nvd } = buildExportTables(results)
+/** One provider-agnostic table: every IOC and every available intelligence field. */
+export const buildUnifiedExportTable = (
+  results: Record<string, any>
+): ExportTable => {
+  const rows = Object.entries(results).map(([ioc, result]) => ({
+    ioc,
+    facts: buildUnifiedIntelFacts(result)
+  }))
+  const labels = Array.from(
+    new Set(rows.flatMap((row) => row.facts.map((fact) => fact.label)))
+  )
+  return [
+    ["IOC", ...labels],
+    ...rows.map((row) => {
+      const values = new Map(row.facts.map((fact) => [fact.label, fact.value]))
+      return [row.ioc, ...labels.map((label) => values.get(label) ?? "")]
+    })
+  ]
+}
 
-  if (virusTotal.length > 1) downloadCSV(virusTotal, "VirusTotal_IOC_Results")
-  if (abuseIPDB.length > 1) downloadCSV(abuseIPDB, "AbuseIPDB_IOC_Results")
-  if (nvd.length > 1) downloadCSV(nvd, "NVD_CVE_Results")
+export const exportResultsByEngine = (results: { [key: string]: any }) => {
+  downloadCSV(buildUnifiedExportTable(results), "SOCx_Unified_IOC_Report")
 }
 
 // Funzione per eseguire l'escape dei valori CSV
@@ -1924,48 +1900,9 @@ const downloadCSV = (
 }
 
 export const exportResultsToExcel = (results: { [key: string]: any }) => {
-  const {
-    virusTotal: vtSheetData,
-    abuseIPDB: abuseSheetData,
-    nvd: nvdSheetData
-  } = buildExportTables(results)
-
   const workbook = XLSX.utils.book_new()
-
-  const cleanSheet = (data: (string | number)[][]) => {
-    if (data.length < 2) return null
-
-    const headers = data[0]
-    const rows = data.slice(1)
-
-    const nonEmptyCols = headers.map((_, colIdx) =>
-      rows.some((row) => {
-        const val = row[colIdx]
-        return val !== "" && val !== null && val !== undefined && val !== "N/A"
-      })
-    )
-
-    return data.map((row) => row.filter((_, i) => nonEmptyCols[i]))
-  }
-
-  const cleanedVt = cleanSheet(vtSheetData)
-  const cleanedAbuse = cleanSheet(abuseSheetData)
-  const cleanedNvd = cleanSheet(nvdSheetData)
-
-  if (cleanedVt?.length > 1) {
-    const vtSheet = XLSX.utils.aoa_to_sheet(cleanedVt)
-    XLSX.utils.book_append_sheet(workbook, vtSheet, "VirusTotal")
-  }
-
-  if (cleanedAbuse?.length > 1) {
-    const abuseSheet = XLSX.utils.aoa_to_sheet(cleanedAbuse)
-    XLSX.utils.book_append_sheet(workbook, abuseSheet, "AbuseIPDB")
-  }
-
-  if (cleanedNvd?.length > 1) {
-    const nvdSheet = XLSX.utils.aoa_to_sheet(cleanedNvd)
-    XLSX.utils.book_append_sheet(workbook, nvdSheet, "NVD")
-  }
+  const sheet = XLSX.utils.aoa_to_sheet(buildUnifiedExportTable(results))
+  XLSX.utils.book_append_sheet(workbook, sheet, "IOC report")
 
   XLSX.writeFile(
     workbook,
