@@ -1677,9 +1677,12 @@ export const getVirusTotalExportFields = (attr: any, d?: any): string[] => {
   const organization = extractBestOrganization(whois)
   const [signatureStatus, signatureSigner, signatureProduct] =
     getVirusTotalSignatureFields(attr?.signature_info)
+  const isFile =
+    d?.type === "file" ||
+    (!d?.type && Boolean(attr?.md5 || attr?.sha1 || attr?.sha256))
 
   return [
-    d?.id ?? "N/A", // IOC
+    isFile ? "N/A" : (d?.id ?? "N/A"),
     attr.md5 ?? "N/A",
     attr.sha1 ?? "N/A",
     attr.sha256 ?? "N/A",
@@ -1722,30 +1725,56 @@ export const getVirusTotalExportFields = (attr: any, d?: any): string[] => {
   ]
 }
 
-export const exportResultsByEngine = (results: { [key: string]: any }) => {
-  const vtRows = [["IOC", ...VT_FIELDS.slice(1)]]
-  const abuseRows = [["IOC", ...ABUSE_FIELDS]]
-  const nvdRows = [["IOC", ...NVD_FIELDS]]
+type ExportTable = (string | number)[][]
+
+export const buildExportTables = (
+  results: Record<string, any>
+): {
+  virusTotal: ExportTable
+  abuseIPDB: ExportTable
+  nvd: ExportTable
+} => {
+  const virusTotal: ExportTable = [VT_FIELDS]
+  const abuseIPDB: ExportTable = [ABUSE_FIELDS]
+  const nvd: ExportTable = [NVD_FIELDS]
 
   for (const [ioc, result] of Object.entries(results)) {
     const vtData = result?.VirusTotal?.data
     const vtAttr = vtData?.attributes
     if (vtAttr) {
-      vtRows.push([ioc, ...getVirusTotalExportFields(vtAttr, vtData)])
+      virusTotal.push(
+        getVirusTotalExportFields(vtAttr, {
+          ...vtData,
+          id: vtData.id ?? ioc
+        })
+      )
     }
 
     const abuse = result?.AbuseIPDB?.data
     if (abuse) {
-      abuseRows.push([ioc, ...getAbuseExportFields(abuse)])
+      abuseIPDB.push(
+        getAbuseExportFields({
+          ...abuse,
+          ipAddress: abuse.ipAddress ?? ioc
+        })
+      )
     }
     if (getNvdCve(result?.NVD)) {
-      nvdRows.push([ioc, ...getNvdExportFields(result.NVD)])
+      nvd.push(getNvdExportFields(result.NVD))
     }
   }
 
-  if (vtRows.length > 1) downloadCSV(vtRows, "VirusTotal_IOC_Results")
-  if (abuseRows.length > 1) downloadCSV(abuseRows, "AbuseIPDB_IOC_Results")
-  if (nvdRows.length > 1) downloadCSV(nvdRows, "NVD_CVE_Results")
+  return { virusTotal, abuseIPDB, nvd }
+}
+
+export const exportResultsByEngine = (results: { [key: string]: any }) => {
+  const { virusTotal, abuseIPDB, nvd } = buildExportTables(results)
+
+  if (virusTotal.length > 1)
+    downloadCSV(virusTotal, "VirusTotal_IOC_Results")
+  if (abuseIPDB.length > 1)
+    downloadCSV(abuseIPDB, "AbuseIPDB_IOC_Results")
+  if (nvd.length > 1) downloadCSV(nvd, "NVD_CVE_Results")
 }
 
 // Funzione per eseguire l'escape dei valori CSV
@@ -1797,23 +1826,11 @@ const downloadCSV = (
 }
 
 export const exportResultsToExcel = (results: { [key: string]: any }) => {
-  const vtSheetData: (string | number)[][] = [["IOC", ...VT_FIELDS]]
-  const abuseSheetData: (string | number)[][] = [["IOC", ...ABUSE_FIELDS]]
-  const nvdSheetData: (string | number)[][] = [["IOC", ...NVD_FIELDS]]
-
-  for (const [ioc, result] of Object.entries(results)) {
-    const vt = result?.VirusTotal?.data?.attributes
-    if (vt) {
-      vtSheetData.push([ioc, ...getVirusTotalExportFields(vt)])
-    }
-    const abuse = result?.AbuseIPDB?.data
-    if (abuse) {
-      abuseSheetData.push([ioc, ...getAbuseExportFields(abuse)])
-    }
-    if (getNvdCve(result?.NVD)) {
-      nvdSheetData.push([ioc, ...getNvdExportFields(result.NVD)])
-    }
-  }
+  const {
+    virusTotal: vtSheetData,
+    abuseIPDB: abuseSheetData,
+    nvd: nvdSheetData
+  } = buildExportTables(results)
 
   const workbook = XLSX.utils.book_new()
 

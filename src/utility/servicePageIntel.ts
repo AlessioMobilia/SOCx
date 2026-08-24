@@ -1,4 +1,5 @@
 import type { ResolvedServicePage } from "./servicePageAdapters"
+import { dedupeIntelFields } from "./intelFieldDeduplication"
 import {
   normalizeServiceText,
   parseServicePage,
@@ -43,10 +44,10 @@ export const formatServicePageReport = ({
   page: ResolvedServicePage
   fields: ServiceIntelField[]
 }): string => {
-  const hasIoc = fields.some(({ label }) => /^(?:ioc|ip)$/i.test(label))
-  const reportFields = hasIoc
-    ? fields
-    : [{ label: "IOC", value: page.ioc }, ...fields]
+  const reportFields = dedupeIntelFields([
+    { label: "IOC", value: page.ioc },
+    ...fields
+  ])
   const labels = reportFields.map(({ label }) => `${label}:`)
   const width = Math.max(0, ...labels.map((label) => label.length))
 

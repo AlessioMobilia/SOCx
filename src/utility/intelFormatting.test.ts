@@ -9,6 +9,7 @@ import {
 } from "./intelFormatting"
 import {
   ABUSE_FIELDS,
+  buildExportTables,
   getAbuseExportFields,
   getNvdExportFields,
   getVirusTotalExportFields,
@@ -33,6 +34,8 @@ describe("compact intelligence formatting", () => {
           ],
           type_description: "Win32 EXE",
           size: 844_000,
+          md5: "c".repeat(32),
+          sha1: "b".repeat(40),
           sha256: "a".repeat(64),
           last_analysis_stats: {
             malicious: 34,
@@ -66,6 +69,11 @@ describe("compact intelligence formatting", () => {
     expect(text).toMatch(/Signature signer:\s+Example Software S\.p\.A\./)
     expect(text).toMatch(/Detection \(Microsoft\):\s+Trojan:Win32\/FakeDoc/)
     expect(text).toContain("Additional detections: +1")
+    expect(text).not.toMatch(/^- IOC:/m)
+    expect(text).toMatch(/^- MD5:\s+c{32}$/m)
+    expect(text).toMatch(/^- SHA1:\s+b{40}$/m)
+    expect(text).toMatch(/^- SHA256:\s+a{64}$/m)
+    expect(text.split("a".repeat(64))).toHaveLength(2)
     expect(
       summary?.sections.find((section) => section.title === "Digital signature")
         ?.fields[0].tone
@@ -182,6 +190,76 @@ describe("compact intelligence formatting", () => {
     expect(getAbuseExportFields({})).toHaveLength(ABUSE_FIELDS.length)
     expect(getVirusTotalExportFields({}, {})).toHaveLength(VT_FIELDS.length)
     expect(getNvdExportFields({})).toHaveLength(NVD_FIELDS.length)
+  })
+
+  it("keeps export rows aligned without repeating source indicators", () => {
+    const hash = "a".repeat(64)
+    const tables = buildExportTables({
+      [hash]: {
+        VirusTotal: {
+          data: {
+            id: hash,
+            type: "file",
+            attributes: {
+              md5: "c".repeat(32),
+              sha1: "b".repeat(40),
+              sha256: hash
+            }
+          }
+        }
+      },
+      "203.0.113.10": {
+        AbuseIPDB: { data: { ipAddress: "203.0.113.10" } }
+      },
+      "CVE-2021-44228": {
+        NVD: { vulnerabilities: [{ cve: { id: "CVE-2021-44228" } }] }
+      }
+    })
+
+    expect(tables.virusTotal[0]).toEqual(VT_FIELDS)
+    expect(tables.abuseIPDB[0]).toEqual(ABUSE_FIELDS)
+    expect(tables.nvd[0]).toEqual(NVD_FIELDS)
+    Object.values(tables).forEach(([headers, row]) => {
+      expect(row).toHaveLength(headers.length)
+    })
+    expect(tables.virusTotal[1].filter((value) => value === hash)).toHaveLength(
+      1
+    )
+    expect(
+      tables.abuseIPDB[1].filter((value) => value === "203.0.113.10")
+    ).toHaveLength(1)
+    expect(
+      tables.nvd[1].filter((value) => value === "CVE-2021-44228")
+    ).toHaveLength(1)
+  })
+
+  it("prefers a specific identity field over an equivalent generic IOC", () => {
+    const text = formatIntelSummary({
+      title: "Example",
+      sections: [
+        {
+          title: "Overview",
+          fields: [
+            { label: "IOC", value: "hxxps://example[.]test/path" },
+            { label: "URL", value: "https://example.test/path" },
+            { label: "URL", value: "https://example.test/path" }
+          ]
+        },
+        {
+          title: "WHOIS",
+          fields: [{ label: "Country", value: "NL" }]
+        },
+        {
+          title: "Network",
+          fields: [{ label: "Country", value: "NL" }]
+        }
+      ]
+    })
+
+    expect(text).not.toContain("IOC:")
+    expect(text.match(/^- URL:/gm)).toHaveLength(1)
+    expect(text).toMatch(/^- Country:\s+NL$/m)
+    expect(text).toMatch(/^- Network Country:\s+NL$/m)
   })
 
   it("formats NVD CVE details using CVSS, CWE, affected products and KEV data", () => {

@@ -1,3 +1,5 @@
+import { dedupeIntelFields } from "./intelFieldDeduplication"
+
 export type IntelTone = "danger" | "warning" | "success" | "neutral"
 
 export type IntelField = {
@@ -285,6 +287,8 @@ export const buildVirusTotalIntel = (payload: any): IntelSummary | null => {
             .filter(Boolean)
             .join(" · ")
         },
+        { label: "MD5", value: clean(attributes.md5) },
+        { label: "SHA1", value: clean(attributes.sha1) },
         { label: "SHA256", value: clean(attributes.sha256) || clean(data.id) },
         {
           label: "First seen",
@@ -633,13 +637,17 @@ export const formatIntelSummary = (summary: IntelSummary): string => {
     return label
   }
 
-  const flattened = summary.sections.flatMap((section) =>
-    section.fields.map((field) => ({
-      ...field,
-      section: section.title,
-      label: contextualizeLabel(section.title, field.label)
-    }))
-  )
+  const flattened = dedupeIntelFields(
+    summary.sections.flatMap((section) =>
+      section.fields.map((field) => ({
+        ...field,
+        section: section.title
+      }))
+    )
+  ).map((field) => ({
+    ...field,
+    label: contextualizeLabel(field.section, field.label)
+  }))
   const labelOccurrences = new Map<string, number>()
   const fields = flattened.map((field) => {
     const normalizedLabel = field.label.toLowerCase()
