@@ -713,9 +713,12 @@ Any of these fails the refresh and keeps the previously accepted cache:
 ### 13.6 Change pinning
 
 Every file of the tree is hashed together with the dialect selection. When the
-hash changes, the source is reported as **changed** and the new content has to be
-accepted before it is used. Narrowing or widening the dialect selection re‑pins
-the source as well.
+hash changes, SOCx follows that source's **Automatically accept updates**
+setting. It is enabled by default, so a valid update atomically replaces the
+cached catalogue. Turn it off for a source that must be reviewed: SOCx then
+reports the source as **changed**, keeps serving the previously accepted cache,
+and waits for **Accept change**. Narrowing or widening the dialect selection is
+an explicit local action and re-pins the source immediately.
 
 ---
 
@@ -1091,7 +1094,7 @@ filter without a single line changing inside the pack.
 | `unsafe pack path "…"`                                   | `..`, a `//host/…` reference, or an absolute URL in `path`. Keep pack paths relative and on the origin.                                       |
 | `pack paths must stay on the source origin`              | The index and its packs disagree on scheme, host or port — an HTTPS index cannot pull HTTP packs, or the reverse.                             |
 | `Failed to fetch — this source is plain HTTP`            | The HTTP server is unreachable, or the browser/policy refused a non-TLS request. Check the host, then try HTTPS.                              |
-| The source is reported as **changed**                    | Expected after any edit: the whole tree is content hashed and must be re‑accepted.                                                            |
+| The source is reported as **changed**                    | Automatic acceptance is off for that source. Review the update and choose **Accept change**, or enable automatic acceptance.                  |
 | A query is flagged **over length**                       | Lower `maxItems` on the template, or narrow its projection.                                                                                   |
 | A merge is refused                                       | The body does not compare one field to one list on one line, or the types read from different tables. See [§8](#8-merged-multi-type-queries). |
 

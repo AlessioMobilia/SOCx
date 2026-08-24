@@ -68,14 +68,23 @@ You can install SOCx directly from your browser’s official store:
   can be saved to use the higher authenticated rate limit.
 
 - 🛰️ **Configurable IP enrichment**
-  IP-API enrichment is enabled by default and works anonymously without a key;
-  an optional ipapi.is key unlocks the provider's complete response and higher
-  quota. IPinfo can be enabled with a token and automatically uses Core/Plus
-  data when the plan supports it, falling back to the free Lite country/ASN
-  endpoint otherwise. Provider toggles are available in Extension Settings,
+  IP-API enrichment works anonymously in IP & Subnet Intelligence; an optional
+  ipapi.is key unlocks the provider's complete response and higher quota. Bulk
+  Check enables IP-API by default only when that key exists, while floating IOC
+  lookups never start it without a key. IPinfo can be enabled with a token and
+  automatically uses Core/Plus data when the plan supports it, falling back to
+  the free Lite country/ASN endpoint otherwise. Provider toggles are available in Extension Settings,
   Bulk Check and IP & Subnet Intelligence, and the global settings also apply
   to the floating IOC button. Provider failures are isolated and do not discard
   successful results from the other engines.
+
+- 💾 **Complete settings backup**
+  Extension Settings can export and restore a versioned JSON backup containing
+  API keys, private query-source tokens, provider and interface preferences,
+  custom services, personal queries, query sources and their downloaded packs.
+  Runtime IOC inputs, history, daily counters and API response caches are left
+  out. The file contains credentials in plain text and must be stored securely;
+  browser-owned shortcut assignments are not part of extension storage.
 
 - 🪄 **Magic IOC in one tab group**
   The configured lookups open as background tabs so the page being read keeps
@@ -240,7 +249,10 @@ The Query packs settings expose all three authoring paths in one place:
 
 SOCx rewrites `blob` links to their raw form automatically. Private repositories
 are supported with a token; pin a source to a tag or a commit instead of a
-branch when you want reproducibility.
+branch when you want reproducibility. Each source accepts valid updates
+automatically by default. Disable **Automatically accept updates** on a source
+when every changed content hash must remain on the previous cache until an
+analyst chooses **Accept change**.
 
 ### Using them: palette and context menu
 

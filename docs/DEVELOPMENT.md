@@ -330,6 +330,12 @@ Run this matrix on all three browsers before a release:
    palette; `Ctrl+Shift+K` is reserved by Firefox for its Web Console. When
    upgrading from 1.4.1 or earlier, verify that only the old SOCx defaults are
    migrated and that disabled or customized bindings remain unchanged.
+   Export a settings backup after configuring API keys, a private query source,
+   a personal query and non-default Bulk/Subnet preferences. Import it into a
+   clean profile and confirm every setting and downloaded query pack is restored,
+   while IOC history, current inputs, daily counters and provider response cache
+   are not. Confirm malformed and non-SOCx JSON files show an error and do not
+   alter existing settings.
 6. Run Bulk Check with valid keys, without keys, and with a mixed/duplicate IOC
    list. An IP-only list must preselect AbuseIPDB without VirusTotal; mixed lists
    must still select the providers needed by their other IOC types. Confirm errors
@@ -357,10 +363,12 @@ Run this matrix on all three browsers before a release:
    copy, copy-all, compact target-list copy, copy-flagged, and TXT export.
    AbuseIPDB results should expose the documented block metadata and expandable
    single-IP details, including recent verbose reports when available.
-   On a fresh profile, confirm IP-API is enabled without a key in Options, Bulk
-   Check, the floating result and this workspace. Add an optional ipapi.is key
-   and verify the authenticated full response; invalid keys must surface the
-   provider error. Configure an IPinfo Lite token and verify country/continent
+   On a fresh profile without an ipapi.is key, confirm IP-API is enabled in IP &
+   Subnet Intelligence but disabled in Bulk Check and absent from the floating
+   result. Add an optional ipapi.is key and verify Bulk enables it by default,
+   the floating result includes it, and the authenticated full response is
+   shown; invalid keys must surface the provider error. Configure an IPinfo Lite
+   token and verify country/continent
    and ASN fields, then use a Core/Plus token where available and verify the
    richer geolocation and privacy fields. Disabling either provider in Bulk or
    this workspace must suppress only that provider. A failure from one provider
@@ -398,7 +406,10 @@ Run this matrix on all three browsers before a release:
     fuzzy search, keyboard navigation, insertion into a plain input and a
     React/Monaco/CodeMirror console, and clipboard fallback. Confirm Sentinel
     packs do not appear on unrelated Azure portal routes. Refresh a modified
-    test source and verify its old cache remains active until **Accept change**.
+    test source and verify it is adopted automatically by default. Turn off
+    **Automatically accept updates**, modify it again, and verify the old cache
+    remains active until **Accept change**; turning automatic acceptance back on
+    must adopt the pending valid version.
     Add one catalogue URL containing both IOC and hunting packs and confirm both
     kinds are imported from the single source row. Seed the old two-list storage
     shape before an update and confirm every custom URL and both built-in caches
