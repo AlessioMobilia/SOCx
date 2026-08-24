@@ -2,6 +2,16 @@ import { dedupeIntelFields } from "./intelFieldDeduplication"
 
 export type IntelTone = "danger" | "warning" | "success" | "neutral"
 
+/** ProxyCheck risk score: low (0–33), high (34–66), dangerous (67–100). */
+export const toneForRiskScore = (value: unknown): IntelTone => {
+  const score = Number(value)
+  if (!Number.isFinite(score)) return "neutral"
+  const bounded = Math.min(100, Math.max(0, score))
+  if (bounded <= 33) return "success"
+  if (bounded <= 66) return "warning"
+  return "danger"
+}
+
 export type IntelField = {
   label: string
   value: string
@@ -740,6 +750,9 @@ export const classifyIntelTextLine = (line: string): IntelTone => {
     const value = Number(score[1])
     return value >= 60 ? "danger" : value >= 20 ? "warning" : "success"
   }
+  if (/operator:\s*\S+/i.test(line)) return "danger"
+  const riskScore = normalized.match(/risk score:\s*(\d+(?:\.\d+)?)%?/)
+  if (riskScore) return toneForRiskScore(riskScore[1])
   const reports = normalized.match(/reports:\s*(\d+)/)
   if (reports) return Number(reports[1]) > 0 ? "warning" : "success"
   if (/\b(tor|proxy|vpn|compromised):\s+(?:true|detected|yes)\b/i.test(line))

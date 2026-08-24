@@ -111,6 +111,29 @@ describe("unified intelligence report", () => {
     expect(positiveReport).not.toContain("TOR:")
   })
 
+  it("colors ProxyCheck operator and risk score consistently", () => {
+    const factsFor = (risk: number) =>
+      buildUnifiedIntelFacts({
+        ProxyCheck: {
+          detections: { risk },
+          operator: { name: "Example Operator" }
+        }
+      })
+
+    expect(factsFor(20).find((fact) => fact.label === "Risk score")?.tone).toBe(
+      "success"
+    )
+    expect(factsFor(50).find((fact) => fact.label === "Risk score")?.tone).toBe(
+      "warning"
+    )
+    expect(factsFor(80).find((fact) => fact.label === "Risk score")?.tone).toBe(
+      "danger"
+    )
+    expect(factsFor(20).find((fact) => fact.label === "Operator")?.tone).toBe(
+      "danger"
+    )
+  })
+
   it("builds one export table instead of provider-specific tables", () => {
     const table = buildUnifiedExportTable({
       "8.8.8.8": {

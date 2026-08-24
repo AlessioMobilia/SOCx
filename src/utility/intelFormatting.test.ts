@@ -203,6 +203,14 @@ describe("compact intelligence formatting", () => {
     ).toBe("success")
   })
 
+  it("classifies ProxyCheck operator and risk score lines", () => {
+    expect(classifyIntelTextLine("- Operator: Example Operator")).toBe("danger")
+    expect(classifyIntelTextLine("- Risk score: 33")).toBe("success")
+    expect(classifyIntelTextLine("- Risk score: 34")).toBe("warning")
+    expect(classifyIntelTextLine("- Risk score: 66")).toBe("warning")
+    expect(classifyIntelTextLine("- Risk score: 67")).toBe("danger")
+  })
+
   it("keeps spreadsheet export schemas aligned with enriched values", () => {
     expect(getAbuseExportFields({})).toHaveLength(ABUSE_FIELDS.length)
     expect(getVirusTotalExportFields({}, {})).toHaveLength(VT_FIELDS.length)

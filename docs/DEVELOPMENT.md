@@ -404,6 +404,9 @@ Run this matrix on all three browsers before a release:
    The global Free/Paid AbuseIPDB selector lives beside its API key in Options.
    Unified field lists must start directly with their first fact and must not
    add a redundant `Unified intelligence report` heading.
+   ProxyCheck `Operator` fields must use the danger tone. Risk scores use the
+   shared 0–33 success, 34–66 warning and 67–100 danger scale in Raw intel,
+   Quick facts and floating-result tooltips.
 8. Open Field Notes from the popup. Chrome and Edge must open `sidePanel`;
    Firefox must open `sidebarAction`. Confirm notes persist after closing it.
 9. Open VirusTotal, AbuseIPDB and a representative mix of supported static,

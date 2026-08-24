@@ -4,6 +4,7 @@ import {
   buildNvdIntel,
   buildVirusTotalIntel,
   flattenIntelSummary,
+  toneForRiskScore,
   type IntelTone
 } from "./intelFormatting"
 import { getIpapiFacts, getIpinfoFacts } from "./ipEnrichment"
@@ -54,18 +55,23 @@ const proxyFacts = (payload: any): UnifiedIntelFact[] => {
   )
   const data = entryKey ? payload[entryKey] : payload
   const detections = data?.detections ?? {}
-  const values: Array<[string, unknown, boolean]> = [
+  const values: Array<[string, unknown, boolean, IntelTone?]> = [
     ["Proxy", data?.proxy ?? detections.proxy, true],
     ["VPN", detections.vpn, true],
     ["TOR", detections.tor, true],
     ["Hosting", detections.hosting, true],
     ["Anonymous", detections.anonymous, true],
     ["Compromised", detections.compromised, true],
-    ["Risk score", detections.risk ?? data?.risk, false],
+    [
+      "Risk score",
+      detections.risk ?? data?.risk,
+      false,
+      toneForRiskScore(detections.risk ?? data?.risk)
+    ],
     ["Connection type", data?.type, false],
-    ["Operator", data?.operator?.name, false]
+    ["Operator", data?.operator?.name, false, "danger"]
   ]
-  return values.flatMap(([label, value, isSignal]) => {
+  return values.flatMap(([label, value, isSignal, explicitTone]) => {
     if (value === null || value === undefined || value === "") return []
     const affirmative =
       value === true ||
@@ -81,7 +87,7 @@ const proxyFacts = (payload: any): UnifiedIntelFact[] => {
               ? "Detected"
               : "Not detected"
             : clean(value),
-        tone: isSignal ? "warning" : "neutral",
+        tone: explicitTone ?? (isSignal ? "warning" : "neutral"),
         source: "ProxyCheck"
       } satisfies UnifiedIntelFact
     ]

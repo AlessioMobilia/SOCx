@@ -2,6 +2,8 @@ import tippy from "tippy.js"
 
 import { Storage } from "@plasmohq/storage"
 
+import { toneForRiskScore } from "./intelFormatting"
+
 const storage = new Storage({ area: "local" })
 
 // ---------------- Utils ----------------
@@ -30,7 +32,8 @@ const CRITICAL_KEYS = [
   "hosting",
   "anonymous",
   "anonymity",
-  "popularity"
+  "popularity",
+  "operator"
 ]
 
 const BADGE_BASE_STYLE =
@@ -141,6 +144,20 @@ export const createTooltip = async (
       score === 0 ? HIGHLIGHT_STYLES.benign : HIGHLIGHT_STYLES.malicious
     return `<span style="${style}">${match}</span>`
   })
+
+  html = html.replace(
+    /Risk\s*Score:\s*(\d+(?:\.\d+)?)\s*%?/gi,
+    (match, val) => {
+      const style =
+        {
+          success: HIGHLIGHT_STYLES.benign,
+          warning: HIGHLIGHT_STYLES.suspicious,
+          danger: HIGHLIGHT_STYLES.malicious,
+          neutral: HIGHLIGHT_STYLES.intel
+        }[toneForRiskScore(val)] ?? HIGHLIGHT_STYLES.intel
+      return `<span style="${style}">${match}</span>`
+    }
+  )
 
   // Evidenzia Whitelisted yes/no
   html = html.replace(/Whitelisted:\s*(yes|no)/gi, (match, val) => {
