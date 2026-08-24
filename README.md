@@ -342,6 +342,8 @@ Further format documentation lives in the pack repository:
 
 ## 🛠️ Development and release documentation
 
+See the [SOCx 1.6.0 release notes](docs/RELEASE_NOTES_1.6.0.md) for unified IOC
+and hunting query sources with automatic migration of existing links and caches.
 See the [SOCx 1.5.6 release notes](docs/RELEASE_NOTES_1.5.6.md) for the
 multi-value smart-formatting selection fix.
 See the [SOCx 1.5.5 release notes](docs/RELEASE_NOTES_1.5.5.md) for deduplicated
