@@ -8,8 +8,10 @@ import {
 } from "../utility/intelFormatting"
 import {
   buildUnifiedIntelFacts,
+  DEFAULT_INITIAL_INTEL_FACT_COUNT,
   excludeUnifiedIntelFactLabels,
-  formatUnifiedIntelReport
+  formatUnifiedIntelReport,
+  splitUnifiedIntelFacts
 } from "../utility/unifiedIntel"
 
 const INTEL_PILL_TONE: Record<IntelTone, string> = {
@@ -41,15 +43,17 @@ const UnifiedIntelReport: React.FC<UnifiedIntelReportProps> = ({
   copyPrefix = "",
   emptyMessage = "No structured intelligence available yet.",
   excludedQuickFactLabels = [],
-  initialFieldCount = 8
+  initialFieldCount = DEFAULT_INITIAL_INTEL_FACT_COUNT
 }) => {
   const facts = useMemo(() => buildUnifiedIntelFacts(data), [data])
   const quickFactCandidates = useMemo(
     () => excludeUnifiedIntelFactLabels(facts, excludedQuickFactLabels),
     [excludedQuickFactLabels, facts]
   )
-  const quickFacts = quickFactCandidates.slice(0, initialFieldCount)
-  const additionalFacts = quickFactCandidates.slice(initialFieldCount)
+  const { initial: quickFacts, additional: additionalFacts } = useMemo(
+    () => splitUnifiedIntelFacts(quickFactCandidates, initialFieldCount),
+    [initialFieldCount, quickFactCandidates]
+  )
   const report = useMemo(() => formatUnifiedIntelReport(data), [data])
 
   return (

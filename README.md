@@ -81,6 +81,9 @@ You can install SOCx directly from your browser’s official store:
   **Quick facts** presentation in both analysis workspaces, clipboard actions
   and the single-table CSV/XLSX exports. Provider failures remain inline in
   that report and do not discard successful results from the other engines.
+  Flagged results start with a compact **Why suspicious** explanation. Matching
+  Country and ASN values are consolidated with the number of confirming
+  providers, while disagreements remain explicit source-attributed conflicts.
   Boolean risk flags such as bogon, datacenter, TOR, proxy, VPN, hosting and
   compromised are included only when detected.
 

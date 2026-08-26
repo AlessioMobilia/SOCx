@@ -348,8 +348,13 @@ Run this matrix on all three browsers before a release:
    area must contain VirusTotal, AbuseIPDB, NVD, IP-API, IPinfo and ProxyCheck;
    there must be no separate enrichment selector. Every result must use one
    deduplicated, provider-agnostic field list without provider or intermediate
-   section headings; the per-IOC Copy action must match Copy formatted. CSV must
-   contain one table and XLSX one sheet using the same merged fields. Include IPv4
+   section headings. Flagged results must begin with a bounded **Why suspicious**
+   summary. The initial Quick facts list must respect its configured limit while
+   keeping risk facts ahead of neutral detail. Matching Country and ASN values
+   from multiple providers must show one confirmation count; disagreements must
+   show a source-attributed conflict. The per-IOC Copy action must match Copy
+   formatted. CSV must contain one table and XLSX one sheet using the same merged
+   fields. Include IPv4
    and IPv6 CIDR entries and confirm they remain complete `Subnet` IOCs, select
    AbuseIPDB, show reported-address counts, and are not split into their base
    IP. Confirm that copied IOC fields are defanged by default, then disable

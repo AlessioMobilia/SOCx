@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest"
 
 import {
   buildUnifiedIntelFacts,
+  DEFAULT_INITIAL_INTEL_FACT_COUNT,
   excludeUnifiedIntelFactLabels,
-  formatUnifiedIntelReport
+  formatUnifiedIntelFacts,
+  formatUnifiedIntelReport,
+  splitUnifiedIntelFacts
 } from "./unifiedIntel"
 import { buildUnifiedExportTable } from "./utils"
 
@@ -34,6 +37,10 @@ describe("unified intelligence report", () => {
 
     const facts = buildUnifiedIntelFacts(data)
     expect(facts.filter((fact) => fact.label === "IP")).toHaveLength(1)
+    expect(facts.filter((fact) => fact.label === "Country")).toHaveLength(1)
+    expect(facts.find((fact) => fact.label === "Country")?.value).toContain(
+      "confirmed by 3 sources"
+    )
     expect(facts).toContainEqual(
       expect.objectContaining({ label: "Proxy", value: "Yes" })
     )
@@ -83,6 +90,108 @@ describe("unified intelligence report", () => {
     )
     expect(report).not.toContain("Repeated SSH attempts")
     expect(report).not.toContain("Reporter ID")
+    expect(report.split("\n")[0]).toContain("Why suspicious:")
+    expect(report.split("\n")[0]).toContain(
+      "High risk — AbuseIPDB 92% with 184 reports"
+    )
+  })
+
+  it("summarizes provider agreement and makes attribution conflicts explicit", () => {
+    const agreement = buildUnifiedIntelFacts({
+      VirusTotal: {
+        data: {
+          id: "203.0.113.10",
+          type: "ip_address",
+          attributes: {
+            country: "NL",
+            asn: 64500,
+            as_owner: "Example Network",
+            last_analysis_stats: { harmless: 2 }
+          }
+        }
+      },
+      Ipapi: {
+        ip: "203.0.113.10",
+        location: { country: "Netherlands", country_code: "NL" },
+        asn: { asn: "AS64500", org: "Example Network" }
+      },
+      IPinfo: {
+        ip: "203.0.113.10",
+        geo: { country_code: "NL" },
+        as: { asn: "AS64500", name: "Example Network" }
+      }
+    })
+
+    expect(agreement.filter((fact) => fact.label === "Country")).toHaveLength(1)
+    expect(agreement.find((fact) => fact.label === "Country")?.value).toMatch(
+      /confirmed by 3 sources$/
+    )
+    expect(agreement.filter((fact) => fact.label === "ASN")).toHaveLength(1)
+    expect(agreement.find((fact) => fact.label === "ASN")?.value).toMatch(
+      /confirmed by 3 sources$/
+    )
+
+    const conflict = buildUnifiedIntelFacts({
+      AbuseIPDB: { data: { ipAddress: "203.0.113.10", countryCode: "NL" } },
+      Ipapi: { ip: "203.0.113.10", location: { country_code: "DE" } },
+      IPinfo: { ip: "203.0.113.10", geo: { country_code: "NL" } }
+    })
+    const countryConflict = conflict.find(
+      (fact) => fact.label === "Country conflict"
+    )
+    expect(countryConflict?.tone).toBe("warning")
+    expect(countryConflict?.value).toContain("AbuseIPDB: NL")
+    expect(countryConflict?.value).toContain("IP-API: DE")
+    expect(countryConflict?.value).toContain("IPinfo: NL")
+  })
+
+  it("bounds the initial facts and keeps actionable signals ahead of detail", () => {
+    const facts = buildUnifiedIntelFacts({
+      AbuseIPDB: {
+        data: {
+          ipAddress: "203.0.113.10",
+          ipVersion: 4,
+          isPublic: true,
+          abuseConfidenceScore: 78,
+          totalReports: 24,
+          numDistinctUsers: 10,
+          lastReportedAt: "2026-08-24T10:00:00Z",
+          isp: "Example Network",
+          usageType: "Data Center",
+          countryCode: "NL",
+          domain: "example.test",
+          hostnames: ["one.test", "two.test", "three.test", "four.test"],
+          isTor: true,
+          reports: Array.from({ length: 10 }, (_, index) => ({
+            comment: `Verbose report ${index + 1}`,
+            categories: [index + 1]
+          }))
+        }
+      },
+      Ipapi: {
+        ip: "203.0.113.10",
+        location: { country_code: "NL", city: "Amsterdam" },
+        is_proxy: true
+      }
+    })
+    const groups = splitUnifiedIntelFacts(
+      facts,
+      DEFAULT_INITIAL_INTEL_FACT_COUNT
+    )
+
+    expect(groups.initial).toHaveLength(DEFAULT_INITIAL_INTEL_FACT_COUNT)
+    expect(groups.additional.length).toBeGreaterThan(0)
+    expect(groups.initial[0].label).toBe("Why suspicious")
+    expect(groups.initial.map((fact) => fact.label)).toEqual(
+      expect.arrayContaining(["Abuse score", "Reports", "TOR", "Proxy"])
+    )
+    expect(
+      facts.filter((fact) => fact.label === "Recent categories")
+    ).toHaveLength(1)
+    expect(
+      facts.find((fact) => fact.label === "Recent categories")?.value
+    ).toMatch(/\(\+7 more\)$/)
+    expect(formatUnifiedIntelFacts(facts)).not.toContain("Verbose report")
   })
 
   it("can hide duplicate calculator fields from quick facts only", () => {
@@ -139,8 +248,8 @@ describe("unified intelligence report", () => {
         detections: { vpn: true, tor: false }
       }
     })
-    expect(positiveReport).toContain("Proxy: Detected")
-    expect(positiveReport).toContain("VPN:   Detected")
+    expect(positiveReport).toMatch(/Proxy:\s+Detected/)
+    expect(positiveReport).toMatch(/VPN:\s+Detected/)
     expect(positiveReport).not.toContain("TOR:")
   })
 
