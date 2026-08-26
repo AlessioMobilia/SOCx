@@ -143,7 +143,7 @@ describe("compact intelligence formatting", () => {
     expect(text).toMatch(/Certificate Issuer:\s+Example CA/)
   })
 
-  it("caps AbuseIPDB hostnames and distinguishes whitelist from risk signals", () => {
+  it("compacts AbuseIPDB report history and preserves its useful signals", () => {
     const summary = buildAbuseIntel({
       data: {
         ipAddress: "203.0.113.10",
@@ -166,6 +166,18 @@ describe("compact intelligence formatting", () => {
             categories: [18, 22],
             reporterCountryName: "Italy",
             reporterId: 42
+          },
+          {
+            reportedAt: "2026-08-23T09:00:00Z",
+            comment: "More scanner detail that should not clutter the output",
+            categories: [14, 18, 22],
+            reporterCountryCode: "DE",
+            reporterId: 84
+          },
+          {
+            reportedAt: "2026-08-22T08:00:00Z",
+            comment: "Duplicate category values in one report",
+            categories: [22, 22, 99]
           }
         ]
       }
@@ -178,8 +190,12 @@ describe("compact intelligence formatting", () => {
     )
     expect(text).toMatch(/Country:\s+Netherlands \(NL\)/)
     expect(text).toMatch(/IP version:\s+4/)
-    expect(text).toContain("Repeated SSH attempts")
-    expect(text).toContain("Categories: 18, 22")
+    expect(text).toMatch(
+      /Recent categories:\s+SSH \(3\), Brute-force \(2\), Port scan \(1\) \(\+1 more\)/
+    )
+    expect(text).not.toContain("Repeated SSH attempts")
+    expect(text).not.toContain("Recent report 1")
+    expect(text).not.toContain("Reporter ID")
     expect(
       summary?.sections[0].fields.find((field) => field.label === "Abuse score")
         ?.tone

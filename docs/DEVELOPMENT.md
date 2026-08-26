@@ -342,7 +342,8 @@ Run this matrix on all three browsers before a release:
    remain per IOC and do not abort the queue. For VT files,
    verify capped aliases and valid/invalid/unsigned signature states; for
    domains verify compact WHOIS/certificate details; for AbuseIPDB verify capped
-   hostnames, distinct reporters, TOR, whitelist, and every available proxy/VPN
+   hostnames, distinct reporters, summarized recent abuse categories, TOR,
+   whitelist, and every available proxy/VPN
    signal without an `Additional signals` placeholder. The existing **Services**
    area must contain VirusTotal, AbuseIPDB, NVD, IP-API, IPinfo and ProxyCheck;
    there must be no separate enrichment selector. Every result must use one
@@ -371,7 +372,7 @@ Run this matrix on all three browsers before a release:
    complete calculator fields, associated input addresses, subnet verdict and
    aggregated subnet/input-IP intelligence; Excel must use one sheet.
    AbuseIPDB results should expose the documented block metadata and expandable
-   single-IP details, including recent verbose reports when available. A
+   single-IP details, with recent report categories summarized on one line. A
    CIDR-only input must not render **Input IP verdicts** or a pending IP state;
    explicit standalone IPs must render it. Additional intelligence must use the
    same shared **Raw intel**, **Quick facts** and copy presentation as Bulk Check.

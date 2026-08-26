@@ -52,6 +52,39 @@ describe("unified intelligence report", () => {
     expect(report).toContain("IPinfo status:")
   })
 
+  it("replaces verbose IP report lists with one category summary", () => {
+    const report = formatUnifiedIntelReport({
+      AbuseIPDB: {
+        data: {
+          ipAddress: "203.0.113.10",
+          abuseConfidenceScore: 92,
+          totalReports: 184,
+          numDistinctUsers: 37,
+          lastReportedAt: "2026-08-24T10:00:00Z",
+          reports: [
+            {
+              comment: "Repeated SSH attempts",
+              categories: [18, 22],
+              reporterCountryName: "Italy",
+              reporterId: 42
+            },
+            { comment: "Port scanner", categories: [14, 22] }
+          ]
+        }
+      }
+    })
+
+    expect(report).toContain("Reports:")
+    expect(report).toContain("184")
+    expect(report).toContain("Distinct reporters:")
+    expect(report).toContain("Last report:")
+    expect(report).toContain(
+      "Recent categories:  SSH (2), Port scan (1), Brute-force (1)"
+    )
+    expect(report).not.toContain("Repeated SSH attempts")
+    expect(report).not.toContain("Reporter ID")
+  })
+
   it("can hide duplicate calculator fields from quick facts only", () => {
     const facts = buildUnifiedIntelFacts({
       AbuseIPDB: {

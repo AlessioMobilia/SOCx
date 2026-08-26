@@ -84,6 +84,62 @@ export const formatCappedValues = (values: unknown, limit = 3): string => {
   return remaining > 0 ? `${visible} (+${remaining})` : visible
 }
 
+const ABUSE_CATEGORY_NAMES: Record<number, string> = {
+  1: "DNS compromise",
+  2: "DNS poisoning",
+  3: "Fraud orders",
+  4: "DDoS attack",
+  5: "FTP brute-force",
+  6: "Ping of death",
+  7: "Phishing",
+  8: "Fraud VoIP",
+  9: "Open proxy",
+  10: "Web spam",
+  11: "Email spam",
+  12: "Blog spam",
+  13: "VPN IP",
+  14: "Port scan",
+  15: "Hacking",
+  16: "SQL injection",
+  17: "Spoofing",
+  18: "Brute-force",
+  19: "Bad web bot",
+  20: "Exploited host",
+  21: "Web app attack",
+  22: "SSH",
+  23: "IoT targeted"
+}
+
+const summarizeAbuseCategories = (reports: unknown, limit = 3): string => {
+  if (!Array.isArray(reports)) return ""
+
+  const counts = new Map<number, number>()
+  for (const report of reports) {
+    if (!Array.isArray(report?.categories)) continue
+    const categories = new Set<number>(
+      report.categories
+        .map((value: unknown) => Number(value))
+        .filter((value: number) => Number.isInteger(value) && value > 0)
+    )
+    for (const category of categories) {
+      counts.set(category, (counts.get(category) ?? 0) + 1)
+    }
+  }
+
+  const ranked = [...counts.entries()].sort(
+    ([firstCategory, firstCount], [secondCategory, secondCount]) =>
+      secondCount - firstCount || firstCategory - secondCategory
+  )
+  const visible = ranked
+    .slice(0, limit)
+    .map(
+      ([category, count]) =>
+        `${ABUSE_CATEGORY_NAMES[category] ?? `Category ${category}`} (${count})`
+    )
+  const remaining = ranked.length - visible.length
+  return `${visible.join(", ")}${remaining > 0 ? ` (+${remaining} more)` : ""}`
+}
+
 const firstWhoisValue = (whois: string, labels: string[]): string => {
   for (const label of labels) {
     const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -396,33 +452,7 @@ export const buildAbuseIntel = (
     { label: "Hostnames", value: formatCappedValues(data.hostnames, 3) }
   ].filter((field) => field.value)
 
-  const recentReports: IntelField[] = (
-    Array.isArray(data.reports) ? data.reports : []
-  )
-    .slice(0, 5)
-    .map((report: any, index: number) => {
-      const reportedAt = clean(report?.reportedAt)
-      const categories = Array.isArray(report?.categories)
-        ? report.categories
-            .filter((value: unknown) => value !== null)
-            .join(", ")
-        : ""
-      const reporterCountry =
-        clean(report?.reporterCountryName) || clean(report?.reporterCountryCode)
-      const details = [
-        clean(report?.comment),
-        categories ? `Categories: ${categories}` : "",
-        reporterCountry ? `Reporter country: ${reporterCountry}` : "",
-        clean(report?.reporterId)
-          ? `Reporter ID: ${clean(report.reporterId)}`
-          : ""
-      ].filter(Boolean)
-      return {
-        label: `Recent report ${index + 1}${reportedAt ? ` (${reportedAt})` : ""}`,
-        value: details.join(" · ")
-      }
-    })
-    .filter((field: IntelField) => field.value)
+  const recentCategories = summarizeAbuseCategories(data.reports)
 
   const signalCandidates: Array<IntelField | null> = [
     data.isTor === true
@@ -463,7 +493,12 @@ export const buildAbuseIntel = (
       { title: "Overview", fields: overview },
       { title: "Network", fields: network },
       { title: "Signals", fields: signals },
-      { title: "Report history", fields: recentReports }
+      {
+        title: "Report history",
+        fields: recentCategories
+          ? [{ label: "Recent categories", value: recentCategories }]
+          : []
+      }
     ].filter((section) => section.fields.length > 0)
   }
 }

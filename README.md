@@ -129,8 +129,9 @@ You can install SOCx directly from your browser’s official store:
   default; users with a paid AbuseIPDB subscription can enable paid mode so
   larger ranges are sent to the API and validated against their actual plan.
   Abuse results include block metadata, per-IP confidence and report counts,
-  ownership/usage data, hostnames, whitelist/TOR signals, and recent report
-  context whenever those fields are returned by the API.
+  ownership/usage data, hostnames, whitelist/TOR signals, and a compact summary
+  of recent abuse categories. Verbose per-report comments and reporter metadata
+  are intentionally omitted from generated IOC reports.
 
 - ✨ **Smart selection formatting**
   Selected EDR, SIEM, OSINT, JSON, CEF, logfmt, key/value, CSV, HTML table, and
