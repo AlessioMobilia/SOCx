@@ -90,10 +90,8 @@ describe("unified intelligence report", () => {
     )
     expect(report).not.toContain("Repeated SSH attempts")
     expect(report).not.toContain("Reporter ID")
-    expect(report.split("\n")[0]).toContain("Why suspicious:")
-    expect(report.split("\n")[0]).toContain(
-      "High risk — AbuseIPDB 92% with 184 reports"
-    )
+    expect(report).not.toContain("Why suspicious")
+    expect(report.split("\n")[0]).toMatch(/IP:\s+203\.0\.113\.10/)
   })
 
   it("summarizes provider agreement and makes attribution conflicts explicit", () => {
@@ -133,16 +131,34 @@ describe("unified intelligence report", () => {
 
     const conflict = buildUnifiedIntelFacts({
       AbuseIPDB: { data: { ipAddress: "203.0.113.10", countryCode: "NL" } },
-      Ipapi: { ip: "203.0.113.10", location: { country_code: "DE" } },
-      IPinfo: { ip: "203.0.113.10", geo: { country_code: "NL" } }
+      Ipapi: {
+        ip: "203.0.113.10",
+        location: { country_code: "DE" },
+        asn: { asn: "AS64500", org: "Example Network" }
+      },
+      IPinfo: {
+        ip: "203.0.113.10",
+        geo: { country_code: "NL" },
+        as: { asn: "AS64501", name: "Different Transit" }
+      }
     })
     const countryConflict = conflict.find(
       (fact) => fact.label === "Country conflict"
     )
     expect(countryConflict?.tone).toBe("warning")
-    expect(countryConflict?.value).toContain("AbuseIPDB: NL")
-    expect(countryConflict?.value).toContain("IP-API: DE")
-    expect(countryConflict?.value).toContain("IPinfo: NL")
+    expect(countryConflict?.value).toBe("AbuseIPDB: NL\nIP-API: DE\nIPinfo: NL")
+
+    const asnConflict = conflict.find((fact) => fact.label === "ASN conflict")
+    expect(asnConflict?.value).toBe(
+      "IP-API: AS64500, Example Network\nIPinfo: AS64501, Different Transit"
+    )
+    expect(formatUnifiedIntelFacts([asnConflict!])).toBe(
+      [
+        "- ASN conflict:",
+        "  - IP-API: AS64500, Example Network",
+        "  - IPinfo: AS64501, Different Transit"
+      ].join("\n")
+    )
   })
 
   it("bounds the initial facts and keeps actionable signals ahead of detail", () => {
@@ -181,10 +197,11 @@ describe("unified intelligence report", () => {
 
     expect(groups.initial).toHaveLength(DEFAULT_INITIAL_INTEL_FACT_COUNT)
     expect(groups.additional.length).toBeGreaterThan(0)
-    expect(groups.initial[0].label).toBe("Why suspicious")
+    expect(groups.initial[0].label).toBe("Abuse score")
     expect(groups.initial.map((fact) => fact.label)).toEqual(
       expect.arrayContaining(["Abuse score", "Reports", "TOR", "Proxy"])
     )
+    expect(facts.some((fact) => fact.label === "Why suspicious")).toBe(false)
     expect(
       facts.filter((fact) => fact.label === "Recent categories")
     ).toHaveLength(1)

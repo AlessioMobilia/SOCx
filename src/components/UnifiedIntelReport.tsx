@@ -11,7 +11,8 @@ import {
   DEFAULT_INITIAL_INTEL_FACT_COUNT,
   excludeUnifiedIntelFactLabels,
   formatUnifiedIntelReport,
-  splitUnifiedIntelFacts
+  splitUnifiedIntelFacts,
+  type UnifiedIntelFact
 } from "../utility/unifiedIntel"
 
 const INTEL_PILL_TONE: Record<IntelTone, string> = {
@@ -35,6 +36,26 @@ export interface UnifiedIntelReportProps {
   emptyMessage?: string
   excludedQuickFactLabels?: readonly string[]
   initialFieldCount?: number
+}
+
+const IntelFactValue: React.FC<{ fact: UnifiedIntelFact }> = ({ fact }) => {
+  const lines = fact.value.split("\n")
+  return (
+    <>
+      <span className="font-semibold">{fact.label}:</span>
+      {lines.length === 1 ? (
+        <> {fact.value}</>
+      ) : (
+        <span className="mt-1 block">
+          {lines.map((line, index) => (
+            <span key={`${line}-${index}`} className="block">
+              • {line}
+            </span>
+          ))}
+        </span>
+      )}
+    </>
+  )
 }
 
 /** Shared result surface used by Bulk Check and IP/Subnet Intelligence. */
@@ -103,8 +124,7 @@ const UnifiedIntelReport: React.FC<UnifiedIntelReportProps> = ({
                 <span
                   key={`${fact.label}-${fact.value}-${index}`}
                   className={`rounded-full px-3 py-1 ${INTEL_PILL_TONE[fact.tone]}`}>
-                  <span className="font-semibold">{fact.label}:</span>{" "}
-                  {fact.value}
+                  <IntelFactValue fact={fact} />
                 </span>
               ))}
             </div>
@@ -119,8 +139,7 @@ const UnifiedIntelReport: React.FC<UnifiedIntelReportProps> = ({
                     <span
                       key={`${fact.label}-${fact.value}-additional-${index}`}
                       className={`rounded-full px-3 py-1 ${INTEL_PILL_TONE[fact.tone]}`}>
-                      <span className="font-semibold">{fact.label}:</span>{" "}
-                      {fact.value}
+                      <IntelFactValue fact={fact} />
                     </span>
                   ))}
                 </div>

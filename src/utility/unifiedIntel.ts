@@ -238,7 +238,10 @@ const consolidateProviderConsensus = (
     const hidden = allDisagreements.length - disagreements.length
     replacements.set(firstIndex, {
       label: `${label} conflict`,
-      value: `${disagreements.join(" · ")}${hidden > 0 ? ` (+${hidden} more)` : ""}`,
+      value: [
+        ...disagreements,
+        ...(hidden > 0 ? [`+${hidden} more sources`] : [])
+      ].join("\n"),
       tone: "warning"
     })
   }
@@ -248,116 +251,6 @@ const consolidateProviderConsensus = (
     if (replacement) return [replacement]
     return consumed.has(index) ? [] : [fact]
   })
-}
-
-const RISK_SIGNAL_LABELS = new Set([
-  "Anonymous",
-  "Bogon",
-  "Compromised",
-  "Crawler",
-  "Datacenter",
-  "Hosting",
-  "Known abuser",
-  "Privacy service",
-  "Proxy",
-  "Relay",
-  "TOR",
-  "VPN",
-  "VPN service"
-])
-
-const buildSuspicionSummary = (
-  facts: UnifiedIntelFact[]
-): UnifiedIntelFact | null => {
-  const reasons: string[] = []
-  let highRisk = false
-  const markHighRisk = () => {
-    highRisk = true
-  }
-  const factFor = (label: string) => facts.find((fact) => fact.label === label)
-
-  const abuseScore = Number.parseFloat(factFor("Abuse score")?.value ?? "0")
-  const reportCount = Number.parseInt(factFor("Reports")?.value ?? "0", 10)
-  if (abuseScore > 0 || reportCount > 0) {
-    reasons.push(
-      `AbuseIPDB ${abuseScore}%${reportCount > 0 ? ` with ${reportCount} reports` : ""}`
-    )
-    if (abuseScore >= 60) markHighRisk()
-  }
-
-  const reportedIpCount = Number.parseInt(
-    factFor("Reported IPs")?.value ?? "0",
-    10
-  )
-  if (reportedIpCount > 0) {
-    reasons.push(
-      `AbuseIPDB ${reportedIpCount} reported IP${reportedIpCount === 1 ? "" : "s"}`
-    )
-  }
-
-  const verdict = factFor("Verdict")?.value ?? ""
-  const malicious = Number(verdict.match(/(\d+)\s+malicious/i)?.[1] ?? 0)
-  const suspicious = Number(verdict.match(/(\d+)\s+suspicious/i)?.[1] ?? 0)
-  if (malicious > 0 || suspicious > 0) {
-    reasons.push(
-      `VirusTotal ${[
-        malicious > 0 ? `${malicious} malicious` : "",
-        suspicious > 0 ? `${suspicious} suspicious` : ""
-      ]
-        .filter(Boolean)
-        .join(", ")}`
-    )
-    if (malicious > 0) markHighRisk()
-  }
-
-  const kev = factFor("CISA KEV")
-  const cvss = factFor("CVSS")
-  if (kev) {
-    reasons.push("listed in CISA KEV")
-    markHighRisk()
-  } else if (cvss && (cvss.tone === "danger" || cvss.tone === "warning")) {
-    reasons.push(`CVSS ${cvss.value}`)
-    if (cvss.tone === "danger") markHighRisk()
-  }
-
-  const proxyRisk = factFor("Risk score")
-  if (
-    proxyRisk &&
-    (proxyRisk.tone === "warning" || proxyRisk.tone === "danger")
-  ) {
-    reasons.push(`proxy risk score ${proxyRisk.value}`)
-    if (proxyRisk.tone === "danger") markHighRisk()
-  }
-
-  const detectedSignals = Array.from(
-    new Set(
-      facts
-        .filter(
-          (fact) =>
-            RISK_SIGNAL_LABELS.has(fact.label) &&
-            (fact.tone === "warning" || fact.tone === "danger")
-        )
-        .map((fact) => fact.label)
-    )
-  )
-  if (detectedSignals.length > 0) {
-    const visible = detectedSignals.slice(0, 3)
-    reasons.push(
-      `signals: ${visible.join(", ")}${detectedSignals.length > visible.length ? ` (+${detectedSignals.length - visible.length})` : ""}`
-    )
-  }
-
-  const categories = factFor("Recent categories")?.value
-  if (categories) reasons.push(`activity: ${categories}`)
-
-  if (reasons.length === 0) return null
-  const visibleReasons = reasons.slice(0, 3)
-  const hiddenReasons = reasons.length - visibleReasons.length
-  return {
-    label: "Why suspicious",
-    value: `${highRisk ? "High risk" : "Elevated risk"} — ${visibleReasons.join("; ")}${hiddenReasons > 0 ? ` (+${hiddenReasons} more)` : ""}`,
-    tone: highRisk ? "danger" : "warning"
-  }
 }
 
 const disambiguateLabels = (facts: UnifiedIntelFact[]): UnifiedIntelFact[] => {
@@ -416,10 +309,7 @@ export const buildUnifiedIntelFacts = (data: any): UnifiedIntelFact[] => {
   const deduped = dedupeIntelFields(
     withConsensus.map((fact) => ({ ...fact, section: undefined }))
   ).map(({ section: _section, ...fact }) => fact)
-  const summary = buildSuspicionSummary(deduped)
-  return [summary, ...disambiguateLabels(deduped)].filter(
-    (fact): fact is UnifiedIntelFact => fact !== null
-  )
+  return disambiguateLabels(deduped)
 }
 
 export const excludeUnifiedIntelFactLabels = (
@@ -433,7 +323,6 @@ export const excludeUnifiedIntelFactLabels = (
 }
 
 const quickFactPriority = (fact: UnifiedIntelFact): number => {
-  if (fact.label === "Why suspicious") return 0
   if (/^Reported IP \d+$/.test(fact.label)) return 6
   if (fact.label.endsWith(" status")) return 3
   if (fact.tone === "danger" || fact.tone === "warning") return 1
@@ -466,7 +355,16 @@ export const formatUnifiedIntelFacts = (facts: UnifiedIntelFact[]): string => {
   const labels = facts.map((fact) => `${fact.label}:`)
   const width = Math.max(...labels.map((label) => label.length))
   return facts
-    .map((fact, index) => `- ${labels[index].padEnd(width, " ")} ${fact.value}`)
+    .map((fact, index) => {
+      const valueLines = fact.value.split("\n")
+      if (valueLines.length === 1) {
+        return `- ${labels[index].padEnd(width, " ")} ${fact.value}`
+      }
+      return [
+        `- ${labels[index]}`,
+        ...valueLines.map((line) => `  - ${line}`)
+      ].join("\n")
+    })
     .join("\n")
 }
 
