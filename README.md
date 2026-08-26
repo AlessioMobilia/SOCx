@@ -403,6 +403,8 @@ Further format documentation lives in the pack repository:
 
 ## 🛠️ Development and release documentation
 
+See the [SOCx 1.7.1 release notes](docs/RELEASE_NOTES_1.7.1.md) for more compact
+IOC reports, provider agreement and readable attribution conflicts.
 See the [SOCx 1.7.0 release notes](docs/RELEASE_NOTES_1.7.0.md) for unified IP
 and subnet intelligence, provider enrichment, exports and settings backup. See
 the [SOCx 1.6.0 release notes](docs/RELEASE_NOTES_1.6.0.md) for unified IOC and
