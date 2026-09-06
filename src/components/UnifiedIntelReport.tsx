@@ -78,8 +78,8 @@ const UnifiedIntelReport: React.FC<UnifiedIntelReportProps> = ({
   const report = useMemo(() => formatUnifiedIntelReport(data), [data])
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-      <div className="rounded-2xl border border-socx-border-light bg-socx-cloud-soft/40 px-4 py-3 dark:border-socx-border-dark dark:bg-socx-panel/50">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="min-w-0 rounded-2xl border border-socx-border-light bg-socx-cloud-soft/40 px-4 py-3 dark:border-socx-border-dark dark:bg-socx-panel/50">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-socx-muted dark:text-socx-muted-dark">
             Raw intel
@@ -113,17 +113,17 @@ const UnifiedIntelReport: React.FC<UnifiedIntelReportProps> = ({
         </pre>
       </div>
 
-      <div className="rounded-2xl border border-dashed border-socx-border-light px-4 py-3 dark:border-socx-border-dark">
+      <div className="min-w-0 rounded-2xl border border-dashed border-socx-border-light px-4 py-3 dark:border-socx-border-dark">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-socx-muted dark:text-socx-muted-dark">
           Quick facts
         </p>
-        {quickFacts.length > 0 ? (
+        {quickFactCandidates.length > 0 ? (
           <>
             <div className="mt-2 flex flex-wrap gap-2 text-xs">
               {quickFacts.map((fact, index) => (
                 <span
                   key={`${fact.label}-${fact.value}-${index}`}
-                  className={`rounded-full px-3 py-1 ${INTEL_PILL_TONE[fact.tone]}`}>
+                  className={`min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl px-3 py-1 ${INTEL_PILL_TONE[fact.tone]}`}>
                   <IntelFactValue fact={fact} />
                 </span>
               ))}
@@ -138,7 +138,7 @@ const UnifiedIntelReport: React.FC<UnifiedIntelReportProps> = ({
                   {additionalFacts.map((fact, index) => (
                     <span
                       key={`${fact.label}-${fact.value}-additional-${index}`}
-                      className={`rounded-full px-3 py-1 ${INTEL_PILL_TONE[fact.tone]}`}>
+                      className={`min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl px-3 py-1 ${INTEL_PILL_TONE[fact.tone]}`}>
                       <IntelFactValue fact={fact} />
                     </span>
                   ))}

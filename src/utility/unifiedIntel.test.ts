@@ -211,6 +211,24 @@ describe("unified intelligence report", () => {
     expect(formatUnifiedIntelFacts(facts)).not.toContain("Verbose report")
   })
 
+  it.each([NaN, Infinity, -Infinity, 0, -1, 2.8])(
+    "keeps all facts available with initial count %s without changing the report",
+    (count) => {
+      const facts = Array.from({ length: 10 }, (_, index) => ({
+        label: `Field ${index}`,
+        value: "x".repeat(300),
+        tone: "neutral" as const
+      }))
+      const report = formatUnifiedIntelFacts(facts)
+      const groups = splitUnifiedIntelFacts(facts, count)
+      expect([...groups.initial, ...groups.additional]).toEqual(facts)
+      expect(groups.initial).toHaveLength(
+        Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 6
+      )
+      expect(formatUnifiedIntelFacts(facts)).toBe(report)
+    }
+  )
+
   it("can hide duplicate calculator fields from quick facts only", () => {
     const facts = buildUnifiedIntelFacts({
       AbuseIPDB: {

@@ -16,7 +16,7 @@ export type UnifiedIntelFact = {
   source?: string
 }
 
-export const DEFAULT_INITIAL_INTEL_FACT_COUNT = 8
+export const DEFAULT_INITIAL_INTEL_FACT_COUNT = 6
 
 export type UnifiedIntelFactGroups = {
   initial: UnifiedIntelFact[]
@@ -335,7 +335,9 @@ export const splitUnifiedIntelFacts = (
   facts: UnifiedIntelFact[],
   initialCount = DEFAULT_INITIAL_INTEL_FACT_COUNT
 ): UnifiedIntelFactGroups => {
-  const safeCount = Math.max(0, Math.floor(initialCount))
+  const safeCount = Number.isFinite(initialCount)
+    ? Math.max(0, Math.floor(initialCount))
+    : DEFAULT_INITIAL_INTEL_FACT_COUNT
   const ranked = facts
     .map((fact, index) => ({ fact, index }))
     .sort(
