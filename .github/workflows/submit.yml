@@ -85,7 +85,7 @@ jobs:
         with:
           name: ${{ env.RELEASE_ARTIFACT }}
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
           path: |
             ${{ env.CHROME_ZIP }}
             ${{ env.EDGE_ZIP }}
