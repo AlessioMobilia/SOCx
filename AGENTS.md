@@ -1,0 +1,30 @@
+# Istruzioni per lavorare su SOCx
+
+- Prima di implementare, leggere questo file, analizzare il contesto,
+  identificare i file rilevanti e pianificare brevemente l'approccio.
+- Scrivere codice semplice e manutenibile, rispettando architettura e convenzioni
+  esistenti. Commentare solo quando aiuta la comprensione.
+- Aggiornare la documentazione per modifiche a comportamento, API,
+  configurazione o flussi d'uso; mantenere aggiornato anche questo file.
+- Chiedere prima di modifiche impattanti, soprattutto sull'esperienza utente.
+- Non aggiungere informazioni ai risultati IOC copiati senza chiedere prima.
+- Verificare con test, TypeScript e build disponibili, dichiarando i limiti.
+- Preparare commit piccoli e coerenti; non includere credenziali o file locali.
+- Usare pnpm e il lockfile esistente. Consultare `docs/DEVELOPMENT.md`.
+
+## Vincoli confermati nella revisione del 6 settembre 2026
+
+- Quick facts: sei voci iniziali come default, segnali di rischio prioritari,
+  altre voci nell'espansione esistente. Valori completi a capo, senza tagli.
+  I dettagli IP annidati mantengono il limite esplicito di quattro voci.
+- La selezione dei quick facts e il loro layout non devono cambiare il report
+  copiato o gli export IOC.
+- Smart formatting: gli attributi `data-json` e `data-raw` non sono contenuto
+  selezionato; non leggerli neppure nel fallback senza geometria.
+- Conservare le assegnazioni dentro valori logfmt tra virgolette e gli spazi
+  significativi del JSON preformattato. Aggiungere regressioni positive e negative
+  quando si modificano le regole di estrazione.
+- I test React usano `vitest.config.mts` per trasformare JSX, preservato invece
+  da TypeScript per la build Plasmo.
+- Stato della revisione, verifiche e problemi residui:
+  `docs/CODE_REVIEW_2026-09-06.md`.

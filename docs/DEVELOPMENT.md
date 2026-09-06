@@ -198,6 +198,15 @@ selection parsing, add a fixture for both the newly supported markup and a
 nearby case that must remain unmodified, such as URLs, timestamps, IPv6 values,
 empty table cells, or clipped first/last rows.
 
+`vitest.config.mts` transforms JSX for React component tests; Plasmo's shared
+TypeScript configuration preserves JSX for Parcel. Unified report tests cover
+the six-fact default, access to additional facts and the unchanged full-report
+clipboard contract. Long quick-fact values must wrap without truncation in
+both the initial and expanded views.
+
+The September 2026 review and remaining development-dependency advisories are
+documented in [`CODE_REVIEW_2026-09-06.md`](CODE_REVIEW_2026-09-06.md).
+
 ### Smart-formatting architecture
 
 The browser path is visual-first. The content script freezes an immutable
