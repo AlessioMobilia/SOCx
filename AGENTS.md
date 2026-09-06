@@ -28,3 +28,10 @@
   da TypeScript per la build Plasmo.
 - Stato della revisione, verifiche e problemi residui:
   `docs/CODE_REVIEW_2026-09-06.md`.
+
+## Rilascio 1.7.2
+
+- Pubblicare direttamente da locale su Chrome, Edge e Firefox, come richiesto
+  dall'utente; non avviare GitHub Actions e non inviare tag `v*` al remoto.
+- Usare le credenziali locali ignorate da Git senza stamparle nei log.
+- Preparare il sorgente per i revisori Firefox dal commit esatto di rilascio.

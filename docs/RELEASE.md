@@ -157,6 +157,20 @@ and [Firefox data-collection consent](https://extensionworkshop.com/documentatio
 
 ## 5. Automated publication from GitHub Actions
 
+### Local publication without GitHub Actions
+
+The same Chrome and Edge publishers can run locally with `SUBMIT_KEYS` loaded
+from the Git-ignored `configs/bpp.keys.json`. Never print this file or place its
+contents in command arguments. Remove the environment variable after use.
+On Windows, run Firefox's pinned CLI directly from PowerShell with
+`WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` environment variables, using
+`pnpm dlx web-ext@10.6.0 sign --channel=listed --source-dir=build/firefox-prod
+--upload-source-code=dist/source_for_review.zip --artifacts-dir=build/firefox-signed
+--approval-timeout=900000 --timeout=900000 --no-input`.
+Use the same verified release commit to create the source archive. Record store
+responses separately: acceptance for review is not confirmation of availability.
+Do not push a `v*` tag when bypassing Actions, as that would trigger this workflow.
+
 `.github/workflows/submit.yml` runs only for a manually dispatched workflow or
 a pushed `v*` tag. It creates and validates all three packages once, stores the
 verified artifacts, and then publishes Chrome, Firefox, and Edge in independent
