@@ -34,6 +34,17 @@ const selectRoot = (
 }
 
 describe("smart formatting public selection flow", () => {
+  it("preserves JSON string whitespace through the visual selection path", () => {
+    const { selection } = selectRoot(`
+      <div id="root"><pre data-rect="100,100,420">{"message":"keep   these spaces","score":7}</pre></div>
+    `)
+    const snapshot = captureSmartSelection(selection)!
+    expect(snapshot.visual?.geometryAvailable).toBe(true)
+    expect(formatSelectedText(selection, snapshot)).toContain(
+      '"message": "keep   these spaces"'
+    )
+  })
+
   it("copies visual fields without internal raw state", () => {
     const { selection } = selectRoot(`
       <div id="root" data-raw='{"origin":"widget","html":"<div>Help</div>"}'>

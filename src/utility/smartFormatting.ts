@@ -1164,14 +1164,8 @@ const extractJsonCandidate = (
   const sources = unique([
     container.textContent ?? "",
     ...Array.from(
-      container.querySelectorAll("pre, code, textarea, [data-json], [data-raw]")
-    ).map(
-      (element) =>
-        element.getAttribute("data-json") ??
-        element.getAttribute("data-raw") ??
-        element.textContent ??
-        ""
-    ),
+      container.querySelectorAll("pre, code, textarea")
+    ).map((element) => element.textContent ?? ""),
     cleanTextPreservingLines(container.textContent)
   ])
 
@@ -1260,7 +1254,31 @@ const extractDelimitedCandidate = (text: string): SmartFormatResult | null => {
 const LOGFMT_KEY_PATTERN = /(?:^|\s)([A-Za-z_][\w.-]{0,95})=/g
 
 const parseLogfmt = (line: string): Array<[string, string]> => {
-  const matches = Array.from(line.matchAll(LOGFMT_KEY_PATTERN))
+  // Only recognize field boundaries outside quoted values. A command line or
+  // message can itself contain text such as "user=admin".
+  const matches: RegExpMatchArray[] = []
+  let cursor = 0
+  let quote = ""
+  for (const match of line.matchAll(LOGFMT_KEY_PATTERN)) {
+    const start = match.index ?? 0
+    while (cursor < start) {
+      const character = line[cursor]
+      if (quote && character === "\\") {
+        cursor += 2
+        continue
+      }
+      if (quote) {
+        if (character === quote) quote = ""
+      } else if (
+        (character === '"' || character === "'") &&
+        line[cursor - 1] === "="
+      ) {
+        quote = character
+      }
+      cursor += 1
+    }
+    if (!quote) matches.push(match)
+  }
   return matches.map((match, index) => {
     const matchStart = match.index ?? 0
     const valueStart = matchStart + match[0].length
@@ -1318,9 +1336,14 @@ const parseCef = (text: string): SmartFormatResult | null => {
 }
 
 const parseKeyValueLine = (line: string): [string, string] | null => {
+  const colonPattern = /^\s*[-•]?\s*(.{1,96}?)\s*[:：]\s*(.+)$/
+  const equalsPattern = /^\s*[-•]?\s*(.{1,96}?)\s*=\s*(.+)$/
+  const colonIndex = line.search(/[:：]/)
+  const equalsIndex = line.indexOf("=")
   const candidates = [
-    /^\s*[-•]?\s*(.{1,96}?)\s*[:：]\s*(.+)$/,
-    /^\s*[-•]?\s*(.{1,96}?)\s*=\s*(.+)$/,
+    ...(equalsIndex >= 0 && (colonIndex < 0 || equalsIndex < colonIndex)
+      ? [equalsPattern, colonPattern]
+      : [colonPattern, equalsPattern]),
     /^\s*[-•]?\s*(.{1,96}?)\t+(.+)$/,
     /^\s*[-•]?\s*(.{1,96}?)\s+\.{2,}\s+(.+)$/
   ]
@@ -1328,7 +1351,7 @@ const parseKeyValueLine = (line: string): [string, string] | null => {
     const match = line.match(pattern)
     if (!match) continue
     if (
-      pattern === candidates[0] &&
+      pattern === colonPattern &&
       /\d$/.test(match[1]) &&
       /^\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/.test(match[2])
     ) {
@@ -1997,7 +2020,7 @@ const safeTextCandidate = (text: string): SmartFormatResult | null => {
   const value = cleanTextPreservingLines(text)
   if (!value) return null
   const candidates: SmartFormatResult[] = []
-  const json = tryJson(value)
+  const json = tryJson(text)
   if (json) candidates.push({ kind: "json", score: 100, text: json })
   const partialJson = tryPartialJson(text)
   if (partialJson) {

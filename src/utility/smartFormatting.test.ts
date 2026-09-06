@@ -44,6 +44,43 @@ const selectContents = (element: Element): Selection => {
 }
 
 describe("smart formatting", () => {
+  it.each(["data-json", "data-raw"])(
+    "ignores invisible %s payloads in the semantic fallback",
+    (attribute) => {
+      const source = fromHtml(
+        `<div ${attribute}='{"secret":"internal-only"}'>Host: pc-01<br>Status: blocked</div>`
+      )
+      const result = formatSmartContainer(source)
+      expect(result?.kind).toBe("text-key-value")
+      expect(result?.text).toBe("Host:   pc-01\nStatus: blocked")
+      expect(result?.text).not.toContain("internal-only")
+    }
+  )
+
+  it.each([
+    ['msg="attempt user=admin failed" action=blocked', "attempt user=admin failed"],
+    ["msg='attempt user=admin failed' action=blocked", "attempt user=admin failed"],
+    [String.raw`msg="attempt \"user=admin\" failed" action=blocked`, String.raw`attempt \"user=admin\" failed`],
+    ["msg=user's session action=blocked", "user's session"]
+  ])("preserves embedded assignments in logfmt: %s", (input, message) => {
+    const source = document.createElement("pre")
+    source.textContent = input
+    const result = formatSmartContainer(source)
+    expect(result?.kind).toBe("logfmt")
+    expect(result?.text).toBe(`msg:    ${message}\naction: blocked`)
+  })
+
+  it.each([
+    ["url=https://example.test/a:b?x=1", "url: https://example.test/a:b?x=1"],
+    ["Command: user=admin", "Command: user=admin"],
+    ["IPv6=2001:db8::1", "IPv6: 2001:db8::1"],
+    ["Time=12:45:20", "Time: 12:45:20"]
+  ])("uses the first field separator in %s", (input, expected) => {
+    const source = document.createElement("pre")
+    source.textContent = input
+    expect(formatSmartContainer(source)?.text).toBe(expected)
+  })
+
   it("preserves meaningful whitespace inside JSON string values", () => {
     const result = formatSmartContainer(
       fromHtml('<pre>{"message":"keep   these spaces","score":7}</pre>')

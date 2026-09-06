@@ -9,6 +9,7 @@ export type VisualRect = {
 
 export type VisualToken = {
   text: string
+  preformattedText?: string
   rect: VisualRect | null
   order: number
   element: HTMLElement
@@ -201,7 +202,7 @@ const selectedNodeText = (range: Range, node: Text): string => {
   let end = length
   if (range.startContainer === node) start = Math.min(range.startOffset, length)
   if (range.endContainer === node) end = Math.min(range.endOffset, length)
-  return normalizeText(node.data.slice(start, Math.max(start, end)))
+  return node.data.slice(start, Math.max(start, end))
 }
 
 const textNodeRect = (range: Range, node: Text): VisualRect | null => {
@@ -330,13 +331,19 @@ export const captureVisualSelection = (
 
     nodes.forEach((node) => {
       if (!rangeIntersectsNode(range, node)) return
-      const text = selectedNodeText(range, node)
+      const selectedText = selectedNodeText(range, node)
+      const text = normalizeText(selectedText)
       const element = node.parentElement
       if (!text || !element || isNoiseElement(element, boundary)) return
 
       const style = document.defaultView?.getComputedStyle(element)
       tokens.push({
         text,
+        preformattedText:
+          /^(pre|pre-wrap|break-spaces)$/.test(style?.whiteSpace ?? "") ||
+          (!style?.whiteSpace && Boolean(element.closest("pre")))
+            ? selectedText.trim()
+            : undefined,
         rect: textNodeRect(range, node),
         order: tokens.length,
         element,
@@ -807,7 +814,11 @@ export const visualSelectionText = (
 ): string => {
   if (!snapshot.geometryAvailable) return snapshot.text
   return buildLines(snapshot.tokens)
-    .map((line) => line.text)
+    .map((line) =>
+      line.tokens.some((token) => token.preformattedText !== undefined)
+        ? line.tokens.map((token) => token.preformattedText ?? token.text).join(" ")
+        : line.text
+    )
     .join("\n")
     .trim()
 }
