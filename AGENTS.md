@@ -41,9 +41,11 @@
   vecchia selezione della pagina; escludere i campi password.
 - Matrice di regressione e limiti: `docs/SMART_FORMATTING_REGRESSIONS.md`.
 
-## Rilascio 1.7.2
+## Rilasci locali 1.7.2 e 1.7.3
 
 - Pubblicare direttamente da locale su Chrome, Edge e Firefox, come richiesto
   dall'utente; non avviare GitHub Actions e non inviare tag `v*` al remoto.
 - Usare le credenziali locali ignorate da Git senza stamparle nei log.
 - Preparare il sorgente per i revisori Firefox dal commit esatto di rilascio.
+- Per la 1.7.3 avviare la pubblicazione locale senza attendere il completamento,
+  come richiesto dall'utente; conservare log ed esiti in `dist/releases/1.7.3`.
