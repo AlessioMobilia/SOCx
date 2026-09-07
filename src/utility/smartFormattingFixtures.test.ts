@@ -29,6 +29,47 @@ const labelByText = (root: Element, text: string): HTMLLabelElement =>
   )!
 
 describe("smart formatting supplied HTML fixtures", () => {
+  it.each([
+    [0, "[role='grid'][aria-colcount]", 0],
+    [3, "table", 0],
+    [3, "table", 1],
+    [3, "table", 2],
+    [4, "table", 1]
+  ] as const)(
+    "keeps fixture %s table %s/%s consistent with rendered geometry",
+    (fixtureIndex, selector, index) => {
+      const root = mount(fixtures[fixtureIndex])
+      const table = root.querySelectorAll<HTMLElement>(selector)[index]
+      const expected = formatSmartContainer(table)!
+      table
+        .querySelectorAll<HTMLElement>(
+          "td, th, [role='gridcell'], [role='columnheader'], [role='cell']"
+        )
+        .forEach((cell, cellIndex) => {
+          const left = (cellIndex % 4) * 200
+          const top = Math.floor(cellIndex / 4) * 30
+          cell.getBoundingClientRect = () =>
+            ({
+              left,
+              top,
+              right: left + 180,
+              bottom: top + 20,
+              width: 180,
+              height: 20,
+              x: left,
+              y: top,
+              toJSON: () => ({})
+            }) as DOMRect
+        })
+      const actual = formatSmartSelection(selectElement(table))
+      expect(actual?.kind).toBe(expected.kind)
+      // Selected tables name anonymous columns rather than inventing a label.
+      expect(actual?.text).toBe(
+        expected.text.replace(/^\|  \|/, "| Column 1 |")
+      )
+    }
+  )
+
   it("loads every supplied example block", () => {
     expect(fixtures).toHaveLength(8)
     fixtures.forEach((fixture) => {
@@ -36,22 +77,18 @@ describe("smart formatting supplied HTML fixtures", () => {
     })
   })
 
-  it(
-    "formats the complete Sentinel virtualized grid as a table",
-    () => {
-      const root = mount(fixtures[0])
-      const grid = root.querySelector<HTMLElement>(
-        "[role='grid'][aria-colcount]"
-      )!
-      const result = formatSmartSelection(selectElement(grid))
+  it("formats the complete Sentinel virtualized grid as a table", () => {
+    const root = mount(fixtures[0])
+    const grid = root.querySelector<HTMLElement>(
+      "[role='grid'][aria-colcount]"
+    )!
+    const result = formatSmartSelection(selectElement(grid))
 
-      expect(result?.kind).toBe("semantic-table")
-      expect(result?.text).toContain("| SigninLogs_TimeGenerated |")
-      expect(result?.text).toContain("| IPAddress |")
-      expect(result?.text).toContain("217.138.208.94")
-    },
-    10_000
-  )
+    expect(result?.kind).toBe("semantic-table")
+    expect(result?.text).toContain("| SigninLogs_TimeGenerated |")
+    expect(result?.text).toContain("| IPAddress |")
+    expect(result?.text).toContain("217.138.208.94")
+  }, 10_000)
 
   it("keeps a partial Sentinel property selection key/value formatted", () => {
     const root = mount(fixtures[0])

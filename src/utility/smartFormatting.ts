@@ -1,6 +1,7 @@
 import {
   buildVisualCandidate,
   captureVisualSelection,
+  rangesForSelection,
   readRenderedElementText,
   visualSelectionText,
   type VisualSelectionSnapshot
@@ -22,6 +23,8 @@ export type SmartFormatResult = {
   score: number
   text: string
 }
+
+type SelectionRangeSource = Pick<Selection, "rangeCount" | "getRangeAt">
 
 type Matrix = {
   rows: string[][]
@@ -862,7 +865,7 @@ const normalizeSemanticSelectionText = (value: string): string =>
   cleanText(value).toLowerCase().replace(/,\s*/g, " ")
 
 const formatSelectedSemanticPairs = (
-  selection: Selection,
+  selection: SelectionRangeSource,
   visual: VisualSelectionSnapshot | null
 ): SmartFormatResult | null => {
   if (selection.rangeCount === 0) return null
@@ -1163,9 +1166,9 @@ const extractJsonCandidate = (
 ): SmartFormatResult | null => {
   const sources = unique([
     container.textContent ?? "",
-    ...Array.from(
-      container.querySelectorAll("pre, code, textarea")
-    ).map((element) => element.textContent ?? ""),
+    ...Array.from(container.querySelectorAll("pre, code, textarea")).map(
+      (element) => element.textContent ?? ""
+    ),
     cleanTextPreservingLines(container.textContent)
   ])
 
@@ -1228,8 +1231,8 @@ const parseDelimitedLine = (line: string, delimiter: string): string[] => {
 const extractDelimitedCandidate = (text: string): SmartFormatResult | null => {
   const lines = text
     .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
+    .map((line) => line.replace(/\r$/, ""))
+    .filter((line) => line.trim())
   if (lines.length < 2) return null
 
   for (const delimiter of ["\t", ",", ";", "|"]) {
@@ -1341,10 +1344,10 @@ const parseKeyValueLine = (line: string): [string, string] | null => {
   const colonIndex = line.search(/[:：]/)
   const equalsIndex = line.indexOf("=")
   const candidates = [
+    /^\s*[-•]?\s*([^\t:：=]{1,96}?)\t+(.+)$/,
     ...(equalsIndex >= 0 && (colonIndex < 0 || equalsIndex < colonIndex)
       ? [equalsPattern, colonPattern]
       : [colonPattern, equalsPattern]),
-    /^\s*[-•]?\s*(.{1,96}?)\t+(.+)$/,
     /^\s*[-•]?\s*(.{1,96}?)\s+\.{2,}\s+(.+)$/
   ]
   for (const pattern of candidates) {
@@ -1404,8 +1407,15 @@ const extractTextCandidate = (text: string): SmartFormatResult | null => {
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean)
-  const allLogfmt = lines.flatMap(parseLogfmt)
-  if (allLogfmt.length >= 2) {
+  const logfmtLines = lines.map(parseLogfmt)
+  const allLogfmt = logfmtLines.flat()
+  if (
+    allLogfmt.length >= 2 &&
+    lines.every(
+      (line, index) =>
+        /^[A-Za-z_][\w.-]{0,95}=/.test(line) && logfmtLines[index].length > 0
+    )
+  ) {
     return { kind: "logfmt", score: 90, text: formatKeyValues(allLogfmt) }
   }
 
@@ -1423,7 +1433,8 @@ const extractTextCandidate = (text: string): SmartFormatResult | null => {
     .filter((pair): pair is [string, string] => !!pair)
   if (pairs.length === 0) return null
   const coverage = pairs.length / Math.max(lines.length, 1)
-  if (coverage < 0.5 && pairs.length < 3) return null
+  // Partial recognition must not silently drop command continuations or notes.
+  if (coverage < 1) return null
   return {
     kind: "text-key-value",
     score: Math.min(
@@ -1511,7 +1522,7 @@ const elementFromNode = (node: Node | null): Element | null => {
     : node.parentElement
 }
 
-const readContextualHeaders = (selection: Selection): string[] => {
+const readContextualHeaders = (selection: SelectionRangeSource): string[] => {
   if (selection.rangeCount === 0) return []
   const range = selection.getRangeAt(0)
   const start = elementFromNode(range.startContainer)
@@ -1535,7 +1546,7 @@ const DATA_FIELD_SELECTOR = DATA_FIELD_ATTRIBUTES.map(
 ).join(", ")
 
 const formatMarkedSelection = (
-  selection: Selection
+  selection: SelectionRangeSource
 ): SmartFormatResult | null => {
   if (selection.rangeCount === 0) return null
   const range = selection.getRangeAt(0)
@@ -1623,7 +1634,7 @@ const closestTableCell = (element: Element): HTMLElement | null =>
   element.closest<HTMLElement>(TABLE_CELL_SELECTOR)
 
 const formatSelectedTable = (
-  selection: Selection
+  selection: SelectionRangeSource
 ): SmartFormatResult | null => {
   if (selection.rangeCount === 0) return null
   const range = selection.getRangeAt(0)
@@ -1645,10 +1656,19 @@ const formatSelectedTable = (
     if (sameField) return null
   }
 
-  const startCell = closestTableCell(start)
-  const endCell = closestTableCell(end)
-  const startRoot = startCell?.closest(TABLE_ROOT_SELECTOR)
-  const endRoot = endCell?.closest(TABLE_ROOT_SELECTOR)
+  let startCell = closestTableCell(start)
+  let endCell = closestTableCell(end)
+  const startRoot = start.closest(TABLE_ROOT_SELECTOR)
+  const endRoot = end.closest(TABLE_ROOT_SELECTOR)
+  if (startRoot && startRoot === endRoot && (!startCell || !endCell)) {
+    // selectNodeContents(table/grid/row) places endpoints on containers, not
+    // cells. Resolve those endpoints from selected cells before using geometry.
+    const selectedCells = rowsForRoot(startRoot, TABLE_ROW_SELECTOR)
+      .flatMap(directCells)
+      .filter((cell) => range.intersectsNode(cell))
+    startCell ??= selectedCells[0]
+    endCell ??= selectedCells[selectedCells.length - 1]
+  }
   if (!startCell || !endCell || !startRoot || startRoot !== endRoot) return null
 
   const rows = rowsForRoot(startRoot, TABLE_ROW_SELECTOR)
@@ -1738,7 +1758,7 @@ const formatSelectedTable = (
       semanticHeaders: !!normalizedHeaders,
       explicitHeaders: headerLayouts.length > 0,
       source: startRoot.matches("table") ? "table" : "grid",
-      selected: true
+      selected: !!closestTableCell(start) && !!closestTableCell(end)
     })
   }
 
@@ -1750,7 +1770,7 @@ const formatSelectedTable = (
 }
 
 const findAtomicSelectionContainer = (
-  selection: Selection
+  selection: SelectionRangeSource
 ): HTMLElement | null => {
   if (selection.rangeCount === 0) return null
   const range = selection.getRangeAt(0)
@@ -1845,7 +1865,7 @@ const isExplicitContextLabel = (
 }
 
 const contextualLabelForSelection = (
-  selection: Selection,
+  selection: SelectionRangeSource,
   visual: VisualSelectionSnapshot
 ): string | null => {
   if (selection.rangeCount === 0) return null
@@ -1962,7 +1982,7 @@ const contextualLabelForSelection = (
 }
 
 const formatContextualSelection = (
-  selection: Selection,
+  selection: SelectionRangeSource,
   visual: VisualSelectionSnapshot | null
 ): SmartFormatResult | null => {
   if (!visual?.geometryAvailable || visual.tokens.length === 0) return null
@@ -1986,20 +2006,26 @@ export const captureSmartSelection = (
   selection: Selection
 ): SmartSelectionSnapshot | null => {
   if (!selection || selection.rangeCount === 0) return null
-  const visual = captureVisualSelection(selection)
-  const markedResult = formatMarkedSelection(selection)
-  const tableResult = formatSelectedTable(selection)
-  const semanticResult = formatSelectedSemanticPairs(selection, visual)
-  const contextualResult = formatContextualSelection(selection, visual)
-  const contextualHeaders = readContextualHeaders(selection)
-  const atomicContainer = findAtomicSelectionContainer(selection)
+  const ranges = rangesForSelection(selection)
+  const visual = captureVisualSelection(selection, ranges)
+  // Use the same resolved Shadow DOM range for semantics and visual capture.
+  const source: SelectionRangeSource = {
+    rangeCount: ranges.length,
+    getRangeAt: (index) => ranges[index]
+  }
+  const markedResult = formatMarkedSelection(source)
+  const tableResult = formatSelectedTable(source)
+  const semanticResult = formatSelectedSemanticPairs(source, visual)
+  const contextualResult = formatContextualSelection(source, visual)
+  const contextualHeaders = readContextualHeaders(source)
+  const atomicContainer = findAtomicSelectionContainer(source)
   let fallbackResult: SmartFormatResult | null = null
   if (!visual?.geometryAvailable && atomicContainer) {
     fallbackResult = formatSmartContainer(atomicContainer, contextualHeaders)
   }
 
   if (!visual?.geometryAvailable && !fallbackResult) {
-    const range = selection.getRangeAt(0)
+    const range = source.getRangeAt(0)
     const wrapper = range.startContainer.ownerDocument.createElement("div")
     wrapper.appendChild(range.cloneContents())
     fallbackResult = formatSmartContainer(wrapper, contextualHeaders)
@@ -2026,7 +2052,7 @@ const safeTextCandidate = (text: string): SmartFormatResult | null => {
   if (partialJson) {
     candidates.push({ kind: "partial-json", score: 96, text: partialJson })
   }
-  const delimited = extractDelimitedCandidate(value)
+  const delimited = extractDelimitedCandidate(text)
   if (delimited) candidates.push(delimited)
   const structured = extractTextCandidate(value)
   if (structured) candidates.push(structured)
@@ -2038,6 +2064,28 @@ const safeTextCandidate = (text: string): SmartFormatResult | null => {
   )
 }
 
+/** Returns null for DOM selections, and only the selected value for inputs. */
+export const formatSmartInputSelection = (
+  element: Element | null
+): string | null => {
+  if (!element || !element.matches("input, textarea")) return null
+  const input = element as HTMLInputElement | HTMLTextAreaElement
+  if (
+    input.tagName === "INPUT" &&
+    (input as HTMLInputElement).type === "password"
+  )
+    return ""
+  const { selectionStart, selectionEnd } = input
+  if (
+    selectionStart === null ||
+    selectionEnd === null ||
+    selectionStart === selectionEnd
+  )
+    return ""
+  const text = input.value.slice(selectionStart, selectionEnd)
+  return safeTextCandidate(text)?.text ?? text
+}
+
 export const formatSmartSelectionSnapshot = (
   snapshot: SmartSelectionSnapshot
 ): SmartFormatResult | null => {
@@ -2045,6 +2093,9 @@ export const formatSmartSelectionSnapshot = (
   // cannot improve, and are captured before the page can mutate the selection.
   if (snapshot.markedResult) return snapshot.markedResult
   if (snapshot.tableResult) return snapshot.tableResult
+  if (snapshot.visual?.preformattedText !== undefined) {
+    return safeTextCandidate(snapshot.visual.preformattedText)
+  }
   if (snapshot.semanticResult) return snapshot.semanticResult
 
   if (snapshot.visual) {

@@ -15,7 +15,7 @@ import {
 } from "./intelFormatting"
 import { getIpinfoFacts } from "./ipEnrichment"
 import {
-  formatSmartSelection,
+  captureSmartSelection,
   formatSmartSelectionSnapshot,
   type SmartSelectionSnapshot
 } from "./smartFormatting"
@@ -2029,9 +2029,8 @@ export function formatSelectedText(
   lastValidSelection: Selection,
   snapshot?: SmartSelectionSnapshot | null
 ): string {
-  const smartResult = snapshot
-    ? formatSmartSelectionSnapshot(snapshot)
-    : formatSmartSelection(lastValidSelection)
+  snapshot ??= captureSmartSelection(lastValidSelection)
+  const smartResult = snapshot ? formatSmartSelectionSnapshot(snapshot) : null
   if (smartResult && smartResult.score >= 72) {
     return smartResult.text
   }

@@ -29,6 +29,18 @@
 - Stato della revisione, verifiche e problemi residui:
   `docs/CODE_REVIEW_2026-09-06.md`.
 
+## Regressioni smart formatting dell'8 settembre 2026
+
+- Conservare il formato precedente per una singola riga selezionata fra celle
+  di una tabella a due colonne (`host-23: High`), come confermato dall'utente.
+- Risolvere una sola volta i composed ranges e usarli per estrazione semantica
+  e visiva. Conservare spazi e adiacenza dei nodi nei contenuti preformattati.
+- Non scartare righe non riconosciute di testo misto o continuazioni di comandi;
+  preferire il testo selezionato quando il parsing non copre tutte le righe.
+- Nei campi di testo usare solo la selezione attiva, mai l'intero valore o una
+  vecchia selezione della pagina; escludere i campi password.
+- Matrice di regressione e limiti: `docs/SMART_FORMATTING_REGRESSIONS.md`.
+
 ## Rilascio 1.7.2
 
 - Pubblicare direttamente da locale su Chrome, Edge e Firefox, come richiesto

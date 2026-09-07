@@ -28,6 +28,7 @@ import { openQueryPalette } from "../utility/query/paletteController"
 import { servicesConfig } from "../utility/servicesConfig"
 import {
   captureSmartSelection,
+  formatSmartInputSelection,
   type SmartSelectionSnapshot
 } from "../utility/smartFormatting"
 import { copySmartFormattedText } from "../utility/smartFormattingClipboard"
@@ -1103,9 +1104,12 @@ if (!(window as any)._formatScriptInitialized) {
 
       return true // Keep channel open for async response
     } else if (message?.name === "format-selection") {
-      const formattedText = lastValidSelection
-        ? formatSelectedText(lastValidSelection, lastValidSelectionSnapshot)
-        : ""
+      const inputText = formatSmartInputSelection(getDeepActiveElement())
+      const formattedText =
+        inputText ??
+        (lastValidSelection
+          ? formatSelectedText(lastValidSelection, lastValidSelectionSnapshot)
+          : "")
       if (!formattedText.trim() && message?.silentWhenEmpty) {
         sendResponse({
           success: false,

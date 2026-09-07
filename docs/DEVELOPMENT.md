@@ -226,7 +226,8 @@ an ancestor's `textContent`. It supports:
 - multiline values ending at the next strong label.
 
 Open Shadow DOM selections are resolved through composed ranges before the
-ordinary document range is considered. This is required by component-heavy
+ordinary document range is considered. Semantic extraction and visual capture
+share the same resolved ranges. This is required by component-heavy
 pages such as VirusTotal, where the visible property table lives inside a
 custom element. If geometry is unavailable, a conservative text fallback also
 recognizes at least three alternating `label`/`value` lines without punctuation.
@@ -245,6 +246,21 @@ strong semantics. Their values are nevertheless read through the rendered-text
 filter so CSS-hidden descendants, action controls, and semantic tooltips do not
 leak into the clipboard. Attribute payloads such as `data-raw` and `data-json`
 are never considered selected visual values.
+
+Whole table/grid selections also resolve container endpoints to selected cells.
+For compatibility, a single row selected between cells in a two-column table
+keeps the existing key/value output (`host-23: High`).
+
+Preformatted selections preserve their selected rendered text in DOM order,
+including whitespace-only nodes, adjacent highlight spans and line breaks.
+They use conservative structured-text parsing before falling back to that text.
+Inline spans in semantic values are concatenated without invented spaces;
+block boundaries still separate words. TSV parsing retains empty edge cells.
+Mixed prose/logfmt and key/value command continuations must not lose unmatched
+lines. The shortcut reads only the selected substring of an active input or
+textarea; password fields and empty input selections produce no copied text.
+See [the regression matrix](SMART_FORMATTING_REGRESSIONS.md) for coverage and
+browser verification limits.
 
 The semantic fallback is tested as a matrix of recurring security-product
 structures rather than a list of vendor selectors:

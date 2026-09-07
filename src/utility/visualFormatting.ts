@@ -9,7 +9,6 @@ export type VisualRect = {
 
 export type VisualToken = {
   text: string
-  preformattedText?: string
   rect: VisualRect | null
   order: number
   element: HTMLElement
@@ -23,6 +22,7 @@ export type VisualToken = {
 
 export type VisualSelectionSnapshot = {
   text: string
+  preformattedText?: string
   tokens: VisualToken[]
   geometryAvailable: boolean
 }
@@ -205,6 +205,80 @@ const selectedNodeText = (range: Range, node: Text): string => {
   return node.data.slice(start, Math.max(start, end))
 }
 
+// Code viewers split strings, punctuation and whitespace into separate spans.
+// Read the selected rendered nodes in DOM order instead of joining rectangles.
+const selectedPreformattedText = (range: Range): string | undefined => {
+  const common = range.commonAncestorContainer
+  let element =
+    common.nodeType === Node.ELEMENT_NODE
+      ? (common as HTMLElement)
+      : common.parentElement
+  if (!element) return undefined
+  const preservesWhitespace = (candidate: HTMLElement) => {
+    const style =
+      candidate.ownerDocument.defaultView?.getComputedStyle(candidate)
+    return (
+      /^(pre|pre-wrap|break-spaces)$/.test(style?.whiteSpace ?? "") ||
+      (!style?.whiteSpace && Boolean(candidate.closest("pre")))
+    )
+  }
+  if (!preservesWhitespace(element)) {
+    const candidate = Array.from(
+      element.querySelectorAll<HTMLElement>("pre, code, [style]")
+    ).find(
+      (child) => rangeIntersectsNode(range, child) && preservesWhitespace(child)
+    )
+    if (!candidate) return undefined
+    const walker = element.ownerDocument.createTreeWalker(
+      element,
+      NodeFilter.SHOW_TEXT
+    )
+    while (walker.nextNode()) {
+      const node = walker.currentNode as Text
+      if (
+        rangeIntersectsNode(range, node) &&
+        selectedNodeText(range, node).trim() &&
+        !candidate.contains(node) &&
+        node.parentElement &&
+        !isNoiseElement(node.parentElement, null)
+      )
+        return undefined
+    }
+    element = candidate
+  }
+
+  let text = ""
+  const newline = () => {
+    if (text && !text.endsWith("\n")) text += "\n"
+  }
+  const visit = (node: Node) => {
+    if (!rangeIntersectsNode(range, node)) return
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (node.parentElement && !isNoiseElement(node.parentElement, null)) {
+        text += selectedNodeText(range, node as Text)
+      }
+      return
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return
+    const child = node as HTMLElement
+    if (isNoiseElement(child, null)) return
+    if (child.tagName === "BR") {
+      text += "\n"
+      return
+    }
+    const block =
+      child !== element &&
+      /^(block|list-item|flex|grid)$/.test(
+        child.ownerDocument.defaultView?.getComputedStyle(child).display ?? ""
+      )
+    if (block) newline()
+    child.childNodes.forEach(visit)
+    if (block) newline()
+  }
+  visit(element)
+  return text.replace(/\r\n?/g, "\n")
+}
+
 const textNodeRect = (range: Range, node: Text): VisualRect | null => {
   const document = node.ownerDocument
   const nodeRange = document.createRange()
@@ -283,7 +357,7 @@ const rangeFromAbstractRange = (
   }
 }
 
-const rangesForSelection = (selection: Selection): Range[] => {
+export const rangesForSelection = (selection: Selection): Range[] => {
   const document = selection.anchorNode?.ownerDocument ?? window.document
   if (typeof selection.getComposedRanges === "function") {
     try {
@@ -306,13 +380,14 @@ const rangesForSelection = (selection: Selection): Range[] => {
 }
 
 export const captureVisualSelection = (
-  selection: Selection
+  selection: Selection,
+  ranges?: Range[]
 ): VisualSelectionSnapshot | null => {
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
     return null
   }
 
-  const ranges = rangesForSelection(selection)
+  ranges ??= rangesForSelection(selection)
   if (ranges.length === 0) return null
   const tokens: VisualToken[] = []
   ranges.forEach((range) => {
@@ -339,11 +414,6 @@ export const captureVisualSelection = (
       const style = document.defaultView?.getComputedStyle(element)
       tokens.push({
         text,
-        preformattedText:
-          /^(pre|pre-wrap|break-spaces)$/.test(style?.whiteSpace ?? "") ||
-          (!style?.whiteSpace && Boolean(element.closest("pre")))
-            ? selectedText.trim()
-            : undefined,
         rect: textNodeRect(range, node),
         order: tokens.length,
         element,
@@ -358,6 +428,8 @@ export const captureVisualSelection = (
   })
 
   return {
+    preformattedText:
+      ranges.length === 1 ? selectedPreformattedText(ranges[0]) : undefined,
     text: normalizeSelectionText(
       ranges.map((range) => range.toString()).join("\n") || selection.toString()
     ),
@@ -812,27 +884,34 @@ export const buildVisualCandidate = (
 export const visualSelectionText = (
   snapshot: VisualSelectionSnapshot
 ): string => {
+  if (snapshot.preformattedText !== undefined) return snapshot.preformattedText
   if (!snapshot.geometryAvailable) return snapshot.text
   return buildLines(snapshot.tokens)
-    .map((line) =>
-      line.tokens.some((token) => token.preformattedText !== undefined)
-        ? line.tokens.map((token) => token.preformattedText ?? token.text).join(" ")
-        : line.text
-    )
+    .map((line) => line.text)
     .join("\n")
     .trim()
 }
 
 export const readRenderedElementText = (element: HTMLElement): string => {
-  const document = element.ownerDocument
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-  const values: string[] = []
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text
-    const parent = node.parentElement
-    const text = normalizeText(node.textContent)
-    if (!parent || !text || isNoiseElement(parent, element)) continue
-    values.push(text)
+  let text = ""
+  const visit = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      text += node.textContent ?? ""
+      return
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return
+    const child = node as HTMLElement
+    if (isNoiseElement(child, null)) return
+    const block =
+      child.tagName === "BR" ||
+      (child !== element &&
+        /^(block|list-item|flex|grid|table-row)$/.test(
+          child.ownerDocument.defaultView?.getComputedStyle(child).display ?? ""
+        ))
+    if (block) text += " "
+    child.childNodes.forEach(visit)
+    if (block) text += " "
   }
-  return normalizeText(values.join(" "))
+  visit(element)
+  return normalizeText(text.replace(/\s+/g, " "))
 }
