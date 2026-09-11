@@ -58,3 +58,9 @@
   stringhe annidate o virgolette intenzionali dei backup v2.
 - Validare i tipi prima di scrivere o rimuovere impostazioni. Regressioni in
   `src/utility/settingsBackup.test.ts`, incluso il round trip con Plasmo reale.
+
+## Rilascio locale 1.7.4
+
+- Pubblicare la correzione import/export su Chrome, Edge e Firefox da locale.
+- Conservare pacchetti, sorgente del commit di rilascio e log in
+  `dist/releases/1.7.4`; distinguere invio, approvazione e disponibilità pubblica.
