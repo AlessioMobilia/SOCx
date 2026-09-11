@@ -49,3 +49,12 @@
 - Preparare il sorgente per i revisori Firefox dal commit esatto di rilascio.
 - Per la 1.7.3 avviare la pubblicazione locale senza attendere il completamento,
   come richiesto dall'utente; conservare log ed esiti in `dist/releases/1.7.3`.
+
+## Import/export configurazione dell'11 settembre 2026
+
+- Esportare valori deserializzati con `Storage.getMany`, mai `getAll` (restituisce
+  JSON grezzo). Il formato `socx.settings/v2` conserva i tipi originali.
+- In import decodificare un solo livello JSON dei backup v1; non modificare
+  stringhe annidate o virgolette intenzionali dei backup v2.
+- Validare i tipi prima di scrivere o rimuovere impostazioni. Regressioni in
+  `src/utility/settingsBackup.test.ts`, incluso il round trip con Plasmo reale.

@@ -153,6 +153,15 @@ pages such as `chrome://`, `edge://`, or `about:` pages.
 
 ## Build and verification commands
 
+Settings backups use `socx.settings/v2`, with native JSON values read through
+Plasmo `Storage.getMany`. `getAll` returns serialized storage values and must
+not be used for exports. Import also accepts v1 backups and decodes their single
+storage serialization layer. API keys, booleans, numbers, arrays and objects
+retain their types; nested tokens and query text remain unchanged. Invalid
+top-level setting types are rejected before any settings are replaced. Backups
+still exclude runtime history, response caches and quota counters. Re-import
+the original v1 backup to recover settings affected by the previous importer.
+
 ```bash
 # Unit and DOM fixture tests
 pnpm test

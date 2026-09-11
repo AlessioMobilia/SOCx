@@ -615,7 +615,7 @@ const Options = () => {
     try {
       await persistCurrentSettings()
       const backup = createSettingsBackup(
-        await storage.getAll(),
+        await storage.getMany([...SETTINGS_BACKUP_KEYS]),
         chrome.runtime.getManifest().version
       )
       const blob = new Blob([JSON.stringify(backup, null, 2)], {
