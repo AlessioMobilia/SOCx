@@ -53,6 +53,11 @@ the Markdown file link itself. Use headings for query names and code fences
 labelled with a supported language such as `kql`, `spl`, `esql` or `sql`.
 A Markdown index can also link to query files and Markdown collections.
 
+Use **Add to My queries** in the same settings to save a named query directly
+or import a local Markdown, text, query-language, or JSON file. Local imports
+append to the personal library and retain the description and parameters.
+Use a source URL to import a Markdown collection whose files are linked.
+
 ````markdown
 # Sign-in investigation
 

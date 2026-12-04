@@ -507,10 +507,12 @@ Run this matrix on all three browsers before a release:
     **not encrypted** in the settings, and that an unreachable one reports the
     clear-text hint instead of a bare fetch error. Confirm index-level
     `verified` values are inherited when the pack omits the field, while an
-    explicit mismatch is rejected. In Query packs settings, import a JSON pack,
-    add a link and open the browser shortcut manager. In Rule builder, create an
-    IOC template with variables and per-type bindings, preview it, export it,
-    import it again, and confirm the variables survive the round trip. Filter
+    explicit mismatch is rejected. In Query packs settings, add a personal query
+    with a description and parameter, import .txt and Markdown queries, and
+    import a JSON pack with per-type bindings. Confirm they all appear in
+    **My queries**, that each addition preserves prior entries, and that IOC
+    bindings and variables remain available in the query preview. Add a link
+    and open the browser shortcut manager. Filter
     the palette by favorites, kind, language, repository source, category and a
     repository declared facet. On a recognised console, confirm its source and
     language filters are active on open. Switch between IOC and hunting

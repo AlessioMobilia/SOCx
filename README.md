@@ -258,14 +258,13 @@ how an MSSP filters its catalogue down to one customer.
 
 The Query packs settings expose these authoring paths in one place:
 
-- import a `.json` query pack from a local file;
-- link a Markdown collection, a GitHub repository README, or a query file
-  such as `.kql` or `.spl`. Use `<parameter>` for an editable literal or write
-  fixed values directly in the query;
-- paste a GitHub, GitLab (including self-hosted), gist or internal URL, over
-  HTTPS or over the plain HTTP many internal servers still use — a clear-text
-  source is marked **not encrypted** in the settings;
-- create or edit a template directly in the SOCx rule builder.
+- add a personal query by entering its name, language, description and text;
+- import a local Markdown collection, text or query-language file, or
+  `.json` query pack;
+- paste a URL to a Markdown collection, a repository README, a query file
+  such as `.kql` or `.spl`, or a SOCx JSON catalogue. The link can point to
+  GitHub, GitLab, a gist or an internal server. Plain HTTP sources are
+  marked **not encrypted** in the settings.
 
 SOCx rewrites `blob` links to their raw form automatically. For a private
 repository, provide the final raw HTTPS URL and a token. The token is sent only
@@ -369,17 +368,14 @@ decided by the dialect, never by the pack. Hunting queries read no indicator, so
 the overlay dims its fixed indicator column while the page explains the unused
 input above the preview; compact layouts hide it to preserve preview space.
 
-### The rule builder
+### Personal queries
 
-Queries written inside SOCx can be composed in a form with a live preview
-against sample indicators, saved to a personal library — where they show up in
-the palette next to the community packs — and exported as a valid pack file,
-ready to be shared with the team or contributed back to the community
-repository. The exported format is exactly what the repository's CI validates,
-so a pack built in the extension passes unchanged. Packs can be imported back
-for editing. Persistent labels distinguish query metadata, IOC bindings,
-variables and the query body; the preview remains visible while editing on
-desktop layouts.
+Use **Add queries** in Query workspace to open the personal library form in
+Options. Saved and imported queries appear under **My queries** in the
+workspace and palette. Pick a language for a `.txt` file or Markdown blocks
+without a language label. Manual queries can use `<parameter>` with the same
+quoting rules as Markdown. Existing personal IOC templates retain their
+bindings and parameters.
 
 ### Trust model
 

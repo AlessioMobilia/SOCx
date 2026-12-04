@@ -97,3 +97,10 @@
 - Nelle raccolte Markdown, conservare come descrizione il paragrafo
   introduttivo sotto il titolo della query. Verificare che parole presenti
   solo nella descrizione siano ricercabili anche dopo l'import.
+
+## Aggiunta delle query personali
+
+- Usare il modulo in Options per aggiungere una query o importare un file.
+  Il Query workspace apre il modulo e continua a mostrare le query salvate.
+- Le aggiunte sono serializzate nel background e preservano le voci esistenti,
+  compresi binding IOC e variabili dei pack JSON già in libreria.
