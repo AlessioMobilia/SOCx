@@ -117,6 +117,14 @@ describe("plain HTTP pack sources", () => {
     expect(outcome.packs?.[0].id).toBe("intranet-kql")
   })
 
+  it("still imports a JSON pack served with a text filename", async () => {
+    const url = "https://intranet.example/pack.txt"
+    vi.stubGlobal("fetch", serve({ [url]: packFile }))
+    const result = await fetchSource(source(url))
+    expect(result.status).toBe("ok")
+    expect(result.packs?.[0].id).toBe(packFile.id)
+  })
+
   it("keeps catalogue credentials on the source origin, including within nested indexes", async () => {
     const root = "https://intranet.example/index.json"
     const sameOrigin = "https://intranet.example/packs/intranet-kql.json"

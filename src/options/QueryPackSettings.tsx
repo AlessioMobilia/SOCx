@@ -384,6 +384,7 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
                   "An update is waiting for review because automatic acceptance is off."}
                 {(status === "error" || status === "html") &&
                   (outcome?.message ?? "Last refresh failed.")}
+                {status === "ok" && outcome?.message && ` · ${outcome.message}`}
                 {status === "never" && "Never fetched."}
                 {!source.enabled && " · disabled"}
               </p>
@@ -536,16 +537,15 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
         <div className="space-y-2 rounded-xl border border-socx-border-light p-4 dark:border-socx-border-dark">
           <p className="text-sm font-semibold">Add query packs from a link</p>
           <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
-            A GitHub or GitLab link, a gist, or an internal server over HTTPS or
-            plain HTTP. The file may be a single IOC or hunting pack, a
-            catalogue index containing both kinds, or an index that links to
-            other index files — SOCx follows them all. Links copied from the
-            browser address bar are rewritten to their raw form automatically.
+            Paste a repository README, a Markdown collection, a query file such
+            as .kql or .spl, or a SOCx JSON pack or catalogue. GitHub and GitLab
+            file links are rewritten to raw URLs. For plain text or unlabelled
+            Markdown blocks, pick one technology below.
           </p>
           <div className="grid gap-2 md:grid-cols-3">
             <input
               className={`${inputClass} md:col-span-2`}
-              placeholder="https://github.com/org/repo/blob/main/index.json"
+              placeholder="https://github.com/org/repo"
               value={newUrl}
               onChange={(event) => setNewUrl(event.target.value)}
             />

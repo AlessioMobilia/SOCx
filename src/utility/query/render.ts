@@ -191,7 +191,11 @@ const renderPlaceholder = (
   }
 
   for (const filter of filters) {
-    rendered = applyEncoding(rendered, filter.split(":")[0])
+    const mode = filter.split(":")[0]
+    rendered =
+      mode === "quote"
+        ? quoteValue(rendered, dialect)
+        : applyEncoding(rendered, mode)
   }
 
   return rendered

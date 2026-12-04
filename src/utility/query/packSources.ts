@@ -234,6 +234,7 @@ export type RewriteResult = {
 
 const GITHUB_BLOB =
   /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^/]+)\/(.+)$/i
+const GITHUB_REPO = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/?$/i
 const GITHUB_GIST = /^https?:\/\/gist\.github\.com\/([^/]+)\/([0-9a-f]+)\/?$/i
 // Path based so that a self hosted GitLab is handled exactly like gitlab.com.
 const GITLAB_BLOB = /^(https?:\/\/[^/]+\/.+?)\/-\/blob\/(.+)$/i
@@ -256,6 +257,16 @@ export const toRawPackUrl = (input: string): RewriteResult => {
       url: `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${path}`,
       rewritten: true,
       reason: "GitHub blob link rewritten to its raw form"
+    }
+  }
+
+  const repository = url.match(GITHUB_REPO)
+  if (repository) {
+    const [, owner, repo] = repository
+    return {
+      url: `https://raw.githubusercontent.com/${owner}/${repo.replace(/\.git$/i, "")}/HEAD/README.md`,
+      rewritten: true,
+      reason: "GitHub repository opened at its default-branch README"
     }
   }
 

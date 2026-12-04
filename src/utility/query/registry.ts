@@ -14,6 +14,7 @@ import { buildGroupTree, type GroupNode } from "./groups"
 import {
   mergeLabels,
   PACK_INDEX_SCHEMA,
+  QUERY_PACK_SCHEMA,
   validatePackIndex,
   validateQueryPack,
   type PackIndex,
@@ -40,6 +41,7 @@ import {
   type LegacyPackSource,
   type PackSource
 } from "./packSources"
+import { parseReadablePack, readablePackKind } from "./readablePacks"
 import { bundledDialectMap } from "./render"
 
 export const QUERY_PACK_CACHE_KEY = "queryPackCache"
@@ -184,12 +186,17 @@ const writeCache = async (cache: PackCache): Promise<void> => {
 
 const fetchText = async (
   url: string,
-  token?: string
+  token?: string,
+  readable = false
 ): Promise<{ body: string; contentType: string | null }> => {
   if (!isAllowedPackSourceUrl(url)) {
     throw new Error("Query pack sources must use HTTP or HTTPS")
   }
-  const headers: Record<string, string> = { Accept: "application/json" }
+  const headers: Record<string, string> = {
+    Accept: readable
+      ? "text/markdown, text/plain, application/json"
+      : "application/json"
+  }
   if (token) {
     // GitHub wants a bearer token, GitLab its own header; both are sent because
     // the unused one is ignored by the other host.
@@ -222,8 +229,28 @@ type IndexWalk = {
   visited: Set<string>
   packs: QueryPack[]
   packIds: Set<string>
+  warnings: string[]
   files: number
 }
+
+const parseSourceJson = (body: string, readable: boolean) => {
+  if (!readable) return JSON.parse(body)
+  if (!body.trimStart().startsWith("{")) return null
+  try {
+    const parsed = JSON.parse(body)
+    return parsed?.schema === PACK_INDEX_SCHEMA ||
+      parsed?.schema === QUERY_PACK_SCHEMA
+      ? parsed
+      : null
+  } catch {
+    return null
+  }
+}
+
+const sameGitHubRepository = (left: URL, right: URL) =>
+  left.hostname !== "raw.githubusercontent.com" ||
+  left.pathname.split("/").slice(1, 3).join("/").toLowerCase() ===
+    right.pathname.split("/").slice(1, 3).join("/").toLowerCase()
 
 /**
  * Facets declared by an index apply to every pack it lists, so a SOC can name
@@ -291,13 +318,83 @@ export const fetchSource = async (
 ): Promise<FetchOutcome> => {
   const { url } = toRawPackUrl(source.url)
   const knownDialects = new Set(bundledDialectMap().keys())
-  const fetchCatalogueFile = (target: string) =>
-    fetchText(
+  const fetchCatalogueFile = (target: string) => {
+    const sourceUrl = new URL(url)
+    const targetUrl = new URL(target)
+    return fetchText(
       target,
-      source.token && new URL(target).origin === new URL(url).origin
+      source.token &&
+        targetUrl.origin === sourceUrl.origin &&
+        sameGitHubRepository(sourceUrl, targetUrl)
         ? source.token
-        : undefined
+        : undefined,
+      Boolean(readablePackKind(target, knownDialects))
     )
+  }
+
+  const fallbackDialect =
+    source.dialects?.length === 1 ? source.dialects[0] : undefined
+  const walkReadable = async (
+    fileUrl: string,
+    body: string,
+    depth: number,
+    walk: IndexWalk,
+    facets: (QueryFacet[] | undefined)[]
+  ): Promise<void> => {
+    const { packs, links, warnings } = parseReadablePack(body, {
+      url: fileUrl,
+      id: (await hashPackContent(fileUrl)).slice(0, 16),
+      knownDialects,
+      fallbackDialect
+    })
+    const path = new URL(fileUrl).pathname.split("/").pop()
+    walk.warnings.push(...warnings.map((warning) => `${path}: ${warning}`))
+    for (const pack of packs) {
+      if (!isSelectedDialect(source, pack.dialect)) continue
+      walk.packs.push({ ...pack, facets: mergeFacets(...facets) })
+    }
+
+    for (const link of links) {
+      if (/^(?:[a-z][a-z0-9+.-]*:|[\\/#])/i.test(link)) continue
+      const currentUrl = new URL(fileUrl)
+      if (!URL.canParse(link, currentUrl)) continue
+      const target = new URL(link, currentUrl)
+      if (
+        target.origin !== currentUrl.origin ||
+        !sameGitHubRepository(currentUrl, target)
+      )
+        continue
+      if (
+        target.hostname === "raw.githubusercontent.com" &&
+        target.pathname.split("/")[3] !== currentUrl.pathname.split("/")[3]
+      )
+        continue
+      target.hash = ""
+      if (!readablePackKind(target.href, knownDialects)) continue
+      if (walk.visited.has(target.href)) continue
+      if (depth >= MAX_INDEX_DEPTH || walk.files >= MAX_INDEX_FILES) {
+        walk.warnings.push(`${path}: linked query file limit reached`)
+        break
+      }
+      walk.visited.add(target.href)
+      walk.files += 1
+      const linked = await fetchCatalogueFile(target.href).catch(
+        (error: unknown) => {
+          if (error instanceof Error && error.message === "HTTP 404")
+            return null
+          throw error
+        }
+      )
+      if (!linked || looksLikeHtmlResponse(linked.body, linked.contentType)) {
+        walk.warnings.push(
+          `Skipped ${target.pathname.split("/").pop()}: query file unavailable`
+        )
+        continue
+      }
+      walk.contentParts.push(`readable:${target.href}\n${linked.body}`)
+      await walkReadable(target.href, linked.body, depth + 1, walk, facets)
+    }
+  }
 
   const walkIndex = async (
     indexUrl: string,
@@ -383,7 +480,18 @@ export const fetchSource = async (
         throw new Error(`${reference} returned HTML instead of JSON`)
       }
       walk.contentParts.push(`index:${includedUrl}\n${included.body}`)
-      const parsedInclude = JSON.parse(included.body)
+      const readable = Boolean(readablePackKind(includedUrl, knownDialects))
+      const parsedInclude = parseSourceJson(included.body, readable)
+      if (readable && !parsedInclude) {
+        await walkReadable(
+          includedUrl,
+          included.body,
+          depth + 1,
+          walk,
+          facetChain
+        )
+        continue
+      }
 
       // An include may name another index or, for convenience, a pack file.
       if (parsedInclude?.schema === PACK_INDEX_SCHEMA) {
@@ -418,7 +526,7 @@ export const fetchSource = async (
   }
 
   try {
-    const { body, contentType } = await fetchText(url, source.token)
+    const { body, contentType } = await fetchCatalogueFile(url)
 
     if (looksLikeHtmlResponse(body, contentType)) {
       return {
@@ -429,11 +537,23 @@ export const fetchSource = async (
       }
     }
 
-    const parsed = JSON.parse(body)
     const packs: QueryPack[] = []
     const contentParts = [`source:${url}\n${body}`]
+    const walk: IndexWalk = {
+      source,
+      contentParts,
+      visited: new Set([url]),
+      packs,
+      packIds: new Set<string>(),
+      warnings: [],
+      files: 1
+    }
+    const readable = Boolean(readablePackKind(url, knownDialects))
+    const parsed = parseSourceJson(body, readable)
 
-    if (parsed?.schema === PACK_INDEX_SCHEMA) {
+    if (readable && !parsed) {
+      await walkReadable(url, body, 0, walk, [])
+    } else if (parsed?.schema === PACK_INDEX_SCHEMA) {
       const index = validatePackIndex(parsed)
       if (!index.ok) {
         return {
@@ -441,15 +561,6 @@ export const fetchSource = async (
           status: "error",
           message: index.errors[0]?.message ?? "invalid index"
         }
-      }
-
-      const walk: IndexWalk = {
-        source,
-        contentParts,
-        visited: new Set([url]),
-        packs,
-        packIds: new Set<string>(),
-        files: 1
       }
 
       try {
@@ -487,7 +598,11 @@ export const fetchSource = async (
       return {
         sourceId: source.id,
         status: "error",
-        message: "The source contains no query pack."
+        message:
+          walk.warnings[0] ??
+          (readable
+            ? "No supported query found. Label Markdown blocks with a language or select one technology for unlabelled blocks and plain text."
+            : "The source contains no query pack.")
       }
     }
 
@@ -517,7 +632,16 @@ export const fetchSource = async (
     }
     await writeCache(cache)
 
-    return { sourceId: source.id, status: "ok", packs, hash }
+    const shownWarnings = walk.warnings.slice(0, 3)
+    const extra = walk.warnings.length - shownWarnings.length
+    if (extra > 0) shownWarnings.push(`${extra} more import warnings`)
+    return {
+      sourceId: source.id,
+      status: "ok",
+      packs,
+      hash,
+      message: shownWarnings.length ? shownWarnings.join(" · ") : undefined
+    }
   } catch (error) {
     return {
       sourceId: source.id,

@@ -38,6 +38,7 @@ export const TEMPLATE_FILTERS = [
   "urlencode",
   "base64",
   "gzip_base64url",
+  "quote",
   "upper",
   "lower"
 ] as const
