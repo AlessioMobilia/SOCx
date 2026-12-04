@@ -1,3 +1,4 @@
+import { getSubnetReportedCount } from "../utility/abuseSubnet"
 import { getNvdCve, getNvdCvss } from "../utility/intelFormatting"
 import type { BulkCheckSummaryRow, BulkStatusKind } from "./bulk-check.types"
 
@@ -42,8 +43,8 @@ export const deriveAbuseSeverity = (payload: any): Severity | null => {
     return null
   }
 
-  if (Array.isArray(data.reportedAddress)) {
-    const reported = data.reportedAddress.length
+  const reported = getSubnetReportedCount(data)
+  if (reported !== undefined) {
     if (reported >= 10) return "high"
     if (reported > 0) return "medium"
     return "low"

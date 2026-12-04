@@ -1,6 +1,7 @@
 import type { PlasmoMessaging } from "@plasmohq/messaging"
 import { Storage } from "@plasmohq/storage"
 
+import type { AbuseSubnetResult } from "../../utility/abuseSubnet"
 import {
   checkAbuseIPDB,
   checkAbuseIPDBSubnet,
@@ -29,18 +30,8 @@ type RequestBody = {
   subnets: string[]
   ips?: string[]
   maxAgeInDays?: number
-  allowLargerSubnets?: boolean
   includeIpapi?: boolean
   includeIpinfo?: boolean
-}
-
-type SubnetCheckPayload = {
-  data?: any
-  reportedCount?: number
-  error?: string
-  isPrivate?: boolean
-  skipped?: boolean
-  ipDetails?: any
 }
 
 type IPCheckPayload = {
@@ -53,7 +44,7 @@ type IPCheckPayload = {
 }
 
 type ResponseBody = {
-  results: Record<string, SubnetCheckPayload>
+  results: Record<string, AbuseSubnetResult>
   ipResults: Record<string, IPCheckPayload>
   error?: string
 }
@@ -63,17 +54,11 @@ const handler: PlasmoMessaging.MessageHandler<
   ResponseBody
 > = async (req, res) => {
   try {
-    const {
-      subnets,
-      ips,
-      maxAgeInDays,
-      allowLargerSubnets,
-      includeIpapi,
-      includeIpinfo
-    } = req.body ?? {}
+    const { subnets, ips, maxAgeInDays, includeIpapi, includeIpinfo } =
+      req.body ?? {}
     const incomingSubnets = Array.isArray(subnets) ? uniqueStrings(subnets) : []
     const extractedIps = Array.isArray(ips)
-      ? extractIPAddresses(ips.join("\n"))
+      ? extractIPAddresses(uniqueStrings(ips).join("\n"))
       : { ipv4: [], ipv6: [] }
     const incomingIps = uniqueStrings([
       ...extractedIps.ipv4,
@@ -94,7 +79,6 @@ const handler: PlasmoMessaging.MessageHandler<
             Boolean(ipinfoApiKey?.trim())
           )
     const hasPaidPlan =
-      allowLargerSubnets === true ||
       (await storage.get<boolean>("abuseIPDBPaidPlan")) === true
     if (!abuseIPDBApiKey) {
       showNotification(
@@ -107,107 +91,17 @@ const handler: PlasmoMessaging.MessageHandler<
       return res.send({ results: {}, ipResults: {} })
     }
 
-    const sanitizedMaxAge =
-      typeof maxAgeInDays === "number"
-        ? Math.min(Math.max(Math.round(maxAgeInDays), 1), 365)
-        : undefined
-    const normalizedEntries: NormalizedSubnet[] = incomingSubnets
-      .map((value) =>
-        typeof value === "string" ? normalizeSubnet(value) : null
-      )
-      .filter((value): value is NormalizedSubnet => Boolean(value))
-
-    const seen = new Set<string>()
-    const uniqueNormalized = normalizedEntries.filter((entry) => {
-      if (seen.has(entry.subnet)) {
-        return false
-      }
-      seen.add(entry.subnet)
-      return true
-    })
-
-    if (uniqueNormalized.length === 0) {
-      if (incomingIps.length === 0) {
-        return res.send({ results: {}, ipResults: {} })
-      }
-    }
-
-    const results: Record<string, SubnetCheckPayload> = {}
+    const results: Record<string, AbuseSubnetResult> = {}
     const ipResults: Record<string, IPCheckPayload> = {}
 
-    for (const entry of uniqueNormalized) {
-      const baseAddress = entry.subnet.split("/")[0] ?? ""
-      const networkInfo = calculateIPNetwork(baseAddress, entry.prefix)
-      if (!networkInfo?.isPublic) {
-        results[entry.subnet] = {
-          error: `${networkInfo?.scope ?? "Non-public subnet"} - not checked`,
-          reportedCount: 0,
-          isPrivate: true,
-          skipped: true
-        }
-        continue
-      }
-
-      if (!abuseIPDBApiKey) {
-        results[entry.subnet] = {
-          error: "Missing AbuseIPDB API key. Add it in SOCx Options."
-        }
-        continue
-      }
-
-      if (!hasPaidPlan && entry.version === 4 && entry.prefix < 24) {
-        results[entry.subnet] = {
-          error:
-            "Free AbuseIPDB block checks support IPv4 /24 to /32 only. Enable the Paid plan next to the AbuseIPDB API key in Options to let the API validate larger blocks.",
-          reportedCount: 0,
-          skipped: true
-        }
-        continue
-      }
-
-      if (!hasPaidPlan && entry.version === 6 && entry.prefix < 64) {
-        results[entry.subnet] = {
-          error:
-            "Free AbuseIPDB block checks support IPv6 /64 to /128 only. Enable the Paid plan next to the AbuseIPDB API key in Options to let the API validate larger blocks.",
-          reportedCount: 0,
-          skipped: true
-        }
-        continue
-      }
-
-      try {
-        const data = await checkAbuseIPDBSubnet(entry.subnet, {
-          maxAgeInDays: sanitizedMaxAge
-        })
-        const reported = Array.isArray(data?.data?.reportedAddress)
-          ? data.data.reportedAddress.length
-          : 0
-        let ipDetails: any = null
-        const isp = data?.data?.isp ?? data?.data?.reportedAddress?.[0]?.isp
-        if (!isp) {
-          const candidateIp =
-            data?.data?.reportedAddress?.[0]?.ipAddress ??
-            data?.data?.minAddress ??
-            baseAddress
-          if (candidateIp) {
-            try {
-              ipDetails = await checkAbuseIPDB(candidateIp)
-            } catch (err) {
-              console.warn("Fallback IP detail lookup failed:", err)
-            }
-          }
-        }
-        results[entry.subnet] = {
-          data,
-          reportedCount: reported,
-          ipDetails
-        }
-      } catch (error) {
-        console.warn("AbuseIPDB subnet check failed:", error)
-        results[entry.subnet] = {
-          error: error instanceof Error ? error.message : String(error)
-        }
-      }
+    for (const entry of incomingSubnets.map(normalizeSubnet)) {
+      if (!entry || results[entry.subnet]) continue
+      const info = calculateIPNetwork(entry.subnet.split("/")[0], entry.prefix)
+      if (!info) continue
+      results[entry.subnet] = await checkAbuseIPDBSubnet(info, {
+        paidPlan: hasPaidPlan,
+        maxAgeInDays
+      })
     }
 
     for (const ip of incomingIps) {

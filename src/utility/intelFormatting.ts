@@ -409,6 +409,21 @@ export const buildVirusTotalIntel = (payload: any): IntelSummary | null => {
   return { title: "VirusTotal", sections }
 }
 
+export const getAbuseNetworkFields = (data: any): IntelField[] =>
+  [
+    { label: "ISP", value: clean(data?.isp) },
+    { label: "Usage", value: clean(data?.usageType) },
+    {
+      label: "Country",
+      value:
+        clean(data?.countryName) && clean(data?.countryCode)
+          ? `${clean(data.countryName)} (${clean(data.countryCode)})`
+          : clean(data?.countryName) || clean(data?.countryCode)
+    },
+    { label: "Domain", value: clean(data?.domain) },
+    { label: "Hostnames", value: formatCappedValues(data?.hostnames, 3) }
+  ].filter((field) => field.value)
+
 export const buildAbuseIntel = (
   payload: any,
   extraSignals: string[] = []
@@ -436,20 +451,6 @@ export const buildAbuseIntel = (
     },
     { label: "Distinct reporters", value: clean(data.numDistinctUsers) },
     { label: "Last report", value: formatDate(data.lastReportedAt) }
-  ].filter((field) => field.value)
-
-  const network: IntelField[] = [
-    { label: "ISP", value: clean(data.isp) },
-    { label: "Usage", value: clean(data.usageType) },
-    {
-      label: "Country",
-      value:
-        clean(data.countryName) && clean(data.countryCode)
-          ? `${clean(data.countryName)} (${clean(data.countryCode)})`
-          : clean(data.countryName) || clean(data.countryCode)
-    },
-    { label: "Domain", value: clean(data.domain) },
-    { label: "Hostnames", value: formatCappedValues(data.hostnames, 3) }
   ].filter((field) => field.value)
 
   const recentCategories = summarizeAbuseCategories(data.reports)
@@ -491,7 +492,7 @@ export const buildAbuseIntel = (
     title: "AbuseIPDB",
     sections: [
       { title: "Overview", fields: overview },
-      { title: "Network", fields: network },
+      { title: "Network", fields: getAbuseNetworkFields(data) },
       { title: "Signals", fields: signals },
       {
         title: "Report history",

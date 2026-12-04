@@ -31,14 +31,17 @@ const data = {
 }
 
 const mounted: Array<ReturnType<typeof createRoot>> = []
-const render = (initialFieldCount?: number) => {
+const render = (initialFieldCount?: number, payload: unknown = data) => {
   const host = document.createElement("div")
   document.body.appendChild(host)
   const root = createRoot(host)
   mounted.push(root)
   act(() =>
     root.render(
-      <UnifiedIntelReport data={data} initialFieldCount={initialFieldCount} />
+      <UnifiedIntelReport
+        data={payload}
+        initialFieldCount={initialFieldCount}
+      />
     )
   )
   return host
@@ -77,5 +80,31 @@ describe("unified intelligence presentation", () => {
       formatUnifiedIntelReport(data),
       { successMessage: "✔️ Raw intelligence copied" }
     )
+  })
+
+  it("shows subnet attribution and a filtered count while copying only the block summary", () => {
+    const host = render(undefined, {
+      subnetConfidenceMinimum: 50,
+      AbuseIPDB: {
+        data: {
+          reportedAddress: [
+            { ipAddress: "8.8.8.200", abuseConfidenceScore: 80 },
+            { ipAddress: "8.8.8.201", abuseConfidenceScore: 20 }
+          ]
+        },
+        addressSample: {
+          ip: "8.8.8.1",
+          fields: [{ label: "ISP", value: "Sample Network" }]
+        }
+      }
+    })
+    expect(host.textContent).toContain("Reported IPs: 1")
+    expect(host.textContent).toContain("ISP: Sample Network")
+    expect(host.textContent).toContain("Attribution sample: 8.8.8.1")
+    expect(host.textContent).not.toContain("8.8.8.200")
+    act(() => host.querySelector("button")!.click())
+    const [report] = vi.mocked(writeIntelClipboardText).mock.calls[0]
+    expect(report).toContain("Reported IPs: 1")
+    expect(report).not.toContain("Sample Network")
   })
 })

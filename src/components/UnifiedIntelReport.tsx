@@ -7,9 +7,11 @@ import {
   type IntelTone
 } from "../utility/intelFormatting"
 import {
+  buildSubnetAttributionFacts,
   buildUnifiedIntelFacts,
   DEFAULT_INITIAL_INTEL_FACT_COUNT,
   excludeUnifiedIntelFactLabels,
+  formatUnifiedIntelFacts,
   formatUnifiedIntelReport,
   splitUnifiedIntelFacts,
   type UnifiedIntelFact
@@ -66,7 +68,13 @@ const UnifiedIntelReport: React.FC<UnifiedIntelReportProps> = ({
   excludedQuickFactLabels = [],
   initialFieldCount = DEFAULT_INITIAL_INTEL_FACT_COUNT
 }) => {
-  const facts = useMemo(() => buildUnifiedIntelFacts(data), [data])
+  const facts = useMemo(
+    () => [
+      ...buildUnifiedIntelFacts(data),
+      ...buildSubnetAttributionFacts(data?.AbuseIPDB)
+    ],
+    [data]
+  )
   const quickFactCandidates = useMemo(
     () => excludeUnifiedIntelFactLabels(facts, excludedQuickFactLabels),
     [excludedQuickFactLabels, facts]
@@ -76,6 +84,7 @@ const UnifiedIntelReport: React.FC<UnifiedIntelReportProps> = ({
     [initialFieldCount, quickFactCandidates]
   )
   const report = useMemo(() => formatUnifiedIntelReport(data), [data])
+  const displayReport = useMemo(() => formatUnifiedIntelFacts(facts), [facts])
 
   return (
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -99,8 +108,8 @@ const UnifiedIntelReport: React.FC<UnifiedIntelReportProps> = ({
           </button>
         </div>
         <pre className="socx-scroll mt-2 whitespace-pre-wrap break-words break-all rounded-xl bg-white/70 px-3 py-2 text-[11px] dark:bg-socx-panel/70">
-          {report ? (
-            report.split("\n").map((line, index) => (
+          {displayReport ? (
+            displayReport.split("\n").map((line, index) => (
               <span
                 key={`${line}-${index}`}
                 className={`block ${INTEL_TEXT_TONE[classifyIntelTextLine(line)]}`}>

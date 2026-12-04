@@ -1,5 +1,6 @@
 import { calculateIPNetwork, formatIPNetworkInfo } from "./ipCalculator"
 import {
+  buildSubnetAttributionFacts,
   buildUnifiedIntelFacts,
   excludeUnifiedIntelFactLabels,
   formatUnifiedIntelFacts
@@ -52,11 +53,14 @@ export const buildFloatingSubnetIntelPresentation = (
       SUBNET_CALCULATOR_FACTS
     )
   )
-  const report = [networkReport, intelReport].filter(Boolean).join("\n\n")
+  const clipboard = [networkReport, intelReport].filter(Boolean).join("\n\n")
+  const attribution = formatUnifiedIntelFacts(
+    buildSubnetAttributionFacts(data?.AbuseIPDB)
+  )
 
   return {
-    report,
-    clipboard: report ? `${report}\n---\n\n` : "",
+    report: [clipboard, attribution].filter(Boolean).join("\n\n"),
+    clipboard: clipboard ? `${clipboard}\n---\n\n` : "",
     abuseError: readAbuseError(data)
   }
 }

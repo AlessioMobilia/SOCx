@@ -39,12 +39,13 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
       includeIpapi,
       includeIpinfo,
       includeProxyCheck
-    } = req.body
+    } = req.body ?? {}
+    const enabledServices = new Set(Array.isArray(services) ? services : [])
     const normalizedList = Array.isArray(iocList) ? uniqueStrings(iocList) : []
     if (normalizedList.length === 0) {
       return res.send({ results: {} })
     }
-    const results: Record<string, any> = {}
+    const results: Record<string, any> = Object.create(null)
 
     const virusTotalApiKey = await storage.get<string>("virusTotalApiKey")
     const abuseIPDBApiKey = await storage.get<string>("abuseIPDBApiKey")
@@ -76,7 +77,12 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
     let warnedPrivateIp = false
 
     for (const ioc of normalizedList) {
-      const type = identifyIOC(ioc)
+      const detectedType = identifyIOC(ioc)
+      const ipInfo =
+        detectedType === "IP"
+          ? calculateIPNetwork(ioc, ioc.includes(":") ? 128 : 32)
+          : null
+      const type = ipInfo && !ipInfo.isPublic ? "Private IP" : detectedType
       const result: Record<string, any> = {}
 
       if (!type) {
@@ -88,12 +94,12 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
       if (type === "Private IP" && !warnedPrivateIp) {
         showNotification(
           "Warning",
-          "Skipping private IP address in bulk check."
+          "Skipping non-public IP address in bulk check."
         )
         warnedPrivateIp = true
       }
 
-      if (services.includes("AbuseIPDB") && type === "IP") {
+      if (enabledServices.has("AbuseIPDB") && type === "IP") {
         if (!abuseIPDBApiKey) {
           result.AbuseIPDB = { error: "Missing AbuseIPDB API key" }
         } else {
@@ -147,56 +153,22 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
         }
       }
 
-      if (services.includes("AbuseIPDB") && type === "Subnet") {
+      if (enabledServices.has("AbuseIPDB") && type === "Subnet") {
         const subnet = normalizeSubnet(ioc)
         const baseAddress = subnet?.subnet.split("/")[0] ?? ""
         const networkInfo = subnet
           ? calculateIPNetwork(baseAddress, subnet.prefix)
           : null
 
-        if (!subnet || !networkInfo) {
-          result.AbuseIPDB = { error: "Invalid subnet" }
-        } else if (!networkInfo.isPublic) {
-          result.AbuseIPDB = {
-            error: `${networkInfo.scope} - not checked`,
-            skipped: true
-          }
-        } else if (
-          !abuseIPDBPaidPlan &&
-          subnet.version === 4 &&
-          subnet.prefix < 24
-        ) {
-          result.AbuseIPDB = {
-            error:
-              "Free AbuseIPDB block checks support IPv4 /24 to /32 only. Enable the Paid plan next to the AbuseIPDB API key in Options to let the API validate larger blocks.",
-            skipped: true
-          }
-        } else if (
-          !abuseIPDBPaidPlan &&
-          subnet.version === 6 &&
-          subnet.prefix < 64
-        ) {
-          result.AbuseIPDB = {
-            error:
-              "Free AbuseIPDB block checks support IPv6 /64 to /128 only. Enable the Paid plan next to the AbuseIPDB API key in Options to let the API validate larger blocks.",
-            skipped: true
-          }
-        } else if (!abuseIPDBApiKey) {
-          result.AbuseIPDB = { error: "Missing AbuseIPDB API key" }
-        } else {
-          try {
-            result.AbuseIPDB = await checkAbuseIPDBSubnet(subnet.subnet)
-          } catch (err) {
-            console.warn("AbuseIPDB subnet error:", err)
-            result.AbuseIPDB = {
-              error: err instanceof Error ? err.message : "Fetch failed"
-            }
-          }
-        }
+        result.AbuseIPDB = networkInfo
+          ? await checkAbuseIPDBSubnet(networkInfo, {
+              paidPlan: abuseIPDBPaidPlan
+            })
+          : { error: "Invalid subnet" }
       }
 
       if (
-        services.includes("VirusTotal") &&
+        enabledServices.has("VirusTotal") &&
         ["IP", "Domain", "URL", "Hash"].includes(type)
       ) {
         const vtTask = (async () => {
@@ -218,7 +190,7 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
         vtTasks.push(vtTask)
       }
 
-      if (services.includes("NVD") && type === "CVE") {
+      if (enabledServices.has("NVD") && type === "CVE") {
         try {
           const nvdData = await checkNvdCve(ioc)
           result.NVD = nvdData ?? { error: "CVE not found in the NVD" }

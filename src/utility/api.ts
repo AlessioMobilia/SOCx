@@ -1,6 +1,13 @@
 import { Storage } from "@plasmohq/storage"
 
 import {
+  summarizeAbuseSubnet,
+  type AbuseSubnetData,
+  type AbuseSubnetResult
+} from "./abuseSubnet"
+import { getAbuseNetworkFields } from "./intelFormatting"
+import type { IPNetworkInfo } from "./ipCalculator"
+import {
   IPAPI_API_KEY,
   IPINFO_API_KEY,
   IPINFO_ENDPOINT_KEY
@@ -41,6 +48,8 @@ const fetchProviderJson = <T>({
   url,
   init,
   counterName,
+  mapResponse,
+  maxRetries,
   notFoundAsNull = false,
   minimumIntervalMs
 }: {
@@ -49,15 +58,23 @@ const fetchProviderJson = <T>({
   url: string
   init: RequestInit
   counterName: string
+  mapResponse?: (payload: unknown) => T
+  maxRetries?: number
   notFoundAsNull?: boolean
   minimumIntervalMs?: number
 }): Promise<T | null> =>
   apiRequestCoordinator.run({
     provider,
     cacheKey,
+    maxRetries,
     minimumIntervalMs,
     request: async () => {
-      const response = await fetch(url, init)
+      const response = await fetch(url, {
+        ...init,
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000)
+      })
       if (notFoundAsNull && response.status === 404) return null
       if (!response.ok) {
         const details = await readErrorDetails(response)
@@ -67,9 +84,9 @@ const fetchProviderJson = <T>({
           parseRetryAfterMs(response)
         )
       }
-      const payload = (await response.json()) as T
+      const payload = await response.json()
       await incrementDailyCounter(counterName)
-      return payload
+      return mapResponse ? mapResponse(payload) : (payload as T)
     }
   })
 
@@ -172,7 +189,10 @@ export const fetchAPIVT = (
 
 // ---------------- ABUSEIPDB ----------------
 
-export const checkAbuseIPDB = async (ioc: string): Promise<any> => {
+export const checkAbuseIPDB = async (
+  ioc: string,
+  verbose = true
+): Promise<any> => {
   const apiKey = await storage.get<string>("abuseIPDBApiKey")
   if (!apiKey) {
     throw new Error("AbuseIPDB API key not found.")
@@ -181,40 +201,82 @@ export const checkAbuseIPDB = async (ioc: string): Promise<any> => {
   const url = new URL("https://api.abuseipdb.com/api/v2/check")
   url.searchParams.set("ipAddress", ioc)
   url.searchParams.set("maxAgeInDays", "30")
-  url.searchParams.set("verbose", "")
-  return fetchAPIAbuse(url.toString(), apiKey, `ip:${ioc}:30:verbose`)
-}
-
-type AbuseSubnetOptions = {
-  maxAgeInDays?: number
-}
-
-export const checkAbuseIPDBSubnet = async (
-  subnet: string,
-  options: AbuseSubnetOptions = {}
-): Promise<any> => {
-  const apiKey = await storage.get<string>("abuseIPDBApiKey")
-  if (!apiKey) {
-    throw new Error("AbuseIPDB API key not found.")
-  }
-
-  const url = new URL("https://api.abuseipdb.com/api/v2/check-block")
-  url.searchParams.set("network", subnet)
-  if (typeof options.maxAgeInDays === "number") {
-    url.searchParams.set("maxAgeInDays", String(options.maxAgeInDays))
-  }
+  if (verbose) url.searchParams.set("verbose", "")
   return fetchAPIAbuse(
     url.toString(),
     apiKey,
-    `subnet:${subnet}:${options.maxAgeInDays ?? "default"}`
+    `ip:${ioc}:30:${verbose ? "verbose" : "summary"}`,
+    {
+      maxRetries: verbose ? undefined : 0
+    }
   )
 }
 
-export const fetchAPIAbuse = (
+export const checkAbuseIPDBSubnet = async (
+  info: IPNetworkInfo,
+  { paidPlan, maxAgeInDays }: { paidPlan: boolean; maxAgeInDays?: number }
+): Promise<AbuseSubnetResult> => {
+  if (!info.isPublic) {
+    return { error: `${info.scope} - not checked`, skipped: true }
+  }
+  const minimumPrefix = info.version === 4 ? 24 : 64
+  if (!paidPlan && info.prefix < minimumPrefix) {
+    const maximumPrefix = info.version === 4 ? 32 : 128
+    return {
+      error: `Free AbuseIPDB block checks support IPv${info.version} /${minimumPrefix} to /${maximumPrefix} only. Enable the Paid plan next to the AbuseIPDB API key in Options to let the API validate larger blocks.`,
+      skipped: true
+    }
+  }
+  const apiKey = await storage.get<string>("abuseIPDBApiKey")
+  if (!apiKey?.trim()) {
+    return { error: "Missing AbuseIPDB API key. Add it in SOCx Options." }
+  }
+
+  const age =
+    typeof maxAgeInDays === "number" && Number.isFinite(maxAgeInDays)
+      ? Math.min(365, Math.max(1, Math.round(maxAgeInDays)))
+      : 30
+  const url = new URL("https://api.abuseipdb.com/api/v2/check-block")
+  url.searchParams.set("network", info.cidr)
+  url.searchParams.set("maxAgeInDays", String(age))
+  let block: { data: AbuseSubnetData } | null
+  try {
+    block = await fetchAPIAbuse(
+      url.toString(),
+      apiKey,
+      `subnet-summary:${info.cidr}:${age}`,
+      {
+        mapResponse: summarizeAbuseSubnet
+      }
+    )
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error ? error.message : "AbuseIPDB block check failed"
+    }
+  }
+  if (!block) return { error: "AbuseIPDB returned an empty subnet response." }
+
+  const ip = info.firstUsableAddress
+  const addressSample: NonNullable<AbuseSubnetResult["addressSample"]> = {
+    ip,
+    fields: []
+  }
+  try {
+    const sample = await checkAbuseIPDB(ip, false)
+    addressSample.fields = getAbuseNetworkFields(sample?.data)
+  } catch {
+    // The block verdict is still available if the optional IP lookup fails.
+  }
+  return { ...block, addressSample }
+}
+
+export const fetchAPIAbuse = <T = any>(
   url: string,
   apiKey: string,
-  cacheKey = url
-): Promise<any> =>
+  cacheKey = url,
+  options: { mapResponse?: (payload: unknown) => T; maxRetries?: number } = {}
+): Promise<T | null> =>
   fetchProviderJson({
     provider: "AbuseIPDB",
     cacheKey,
@@ -226,7 +288,8 @@ export const fetchAPIAbuse = (
         Key: apiKey
       }
     },
-    counterName: "Abuse"
+    counterName: "Abuse",
+    ...options
   })
 
 // ---------------- NVD ----------------

@@ -1,3 +1,4 @@
+import { getSubnetReportedCount, type AbuseSubnetResult } from "./abuseSubnet"
 import { dedupeIntelFields } from "./intelFieldDeduplication"
 import {
   buildAbuseIntel,
@@ -101,17 +102,21 @@ const proxyFacts = (payload: any): UnifiedIntelFact[] => {
   })
 }
 
-const subnetFacts = (payload: any): UnifiedIntelFact[] => {
+const subnetFacts = (
+  payload: any,
+  confidenceMinimum: number
+): UnifiedIntelFact[] => {
   const data = payload?.data
-  if (!data || !Array.isArray(data.reportedAddress)) return []
-  const base: UnifiedIntelFact[] = [
+  const count = getSubnetReportedCount(data, confidenceMinimum)
+  if (count === undefined) return []
+  return [
     ["Network", data.networkAddress],
     ["Netmask", data.netmask],
     ["Minimum address", data.minAddress],
     ["Maximum address", data.maxAddress],
     ["Possible hosts", data.numPossibleHosts],
     ["Address space", data.addressSpaceDesc],
-    ["Reported IPs", data.reportedAddress.length]
+    ["Reported IPs", count]
   ].flatMap(([label, value]) =>
     value === null || value === undefined || value === ""
       ? []
@@ -127,30 +132,26 @@ const subnetFacts = (payload: any): UnifiedIntelFact[] => {
           } satisfies UnifiedIntelFact
         ]
   )
-  const reported: UnifiedIntelFact[] = data.reportedAddress.map(
-    (entry: any, index: number) => ({
-      label: `Reported IP ${index + 1}`,
-      value: [
-        clean(entry?.ipAddress),
-        entry?.abuseConfidenceScore !== undefined
-          ? `${clean(entry.abuseConfidenceScore)}% score`
-          : "",
-        entry?.numReports !== undefined || entry?.totalReports !== undefined
-          ? `${clean(entry.numReports ?? entry.totalReports)} reports`
-          : "",
-        entry?.mostRecentReport ? `Last: ${clean(entry.mostRecentReport)}` : "",
-        clean(entry?.countryCode),
-        clean(entry?.isp),
-        clean(entry?.usageType),
-        clean(entry?.domain)
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      tone: "warning",
+}
+
+export const buildSubnetAttributionFacts = (
+  payload: AbuseSubnetResult | undefined
+): UnifiedIntelFact[] => {
+  const sample = payload?.addressSample
+  if (!sample) return []
+  return [
+    {
+      label: "Attribution sample",
+      value: sample.fields.length ? sample.ip : `${sample.ip} (unavailable)`,
+      tone: "neutral",
       source: "AbuseIPDB"
-    })
-  )
-  return [...base, ...reported]
+    },
+    ...sample.fields.map((field) => ({
+      ...field,
+      tone: field.tone ?? ("neutral" as const),
+      source: "AbuseIPDB"
+    }))
+  ]
 }
 
 const toneRank: Record<IntelTone, number> = {
@@ -278,11 +279,14 @@ const disambiguateLabels = (facts: UnifiedIntelFact[]): UnifiedIntelFact[] => {
 export const buildUnifiedIntelFacts = (data: any): UnifiedIntelFact[] => {
   if (!data || typeof data !== "object") return []
   const abuse = data.AbuseIPDB
+  const blockCount = getSubnetReportedCount(abuse?.data)
   const rawFacts: UnifiedIntelFact[] = [
     ...providerError("AbuseIPDB", abuse),
-    ...subnetFacts(abuse),
-    ...summaryFacts("AbuseIPDB", buildAbuseIntel(abuse)),
-    ...summaryFacts("AbuseIPDB", buildAbuseIntel(data.AbuseIPDBRepresentative)),
+    ...subnetFacts(abuse, data.subnetConfidenceMinimum ?? 0),
+    ...summaryFacts(
+      "AbuseIPDB",
+      blockCount === undefined ? buildAbuseIntel(abuse) : null
+    ),
     ...providerError("VirusTotal", data.VirusTotal),
     ...summaryFacts("VirusTotal", buildVirusTotalIntel(data.VirusTotal)),
     ...providerError("NVD", data.NVD),
@@ -323,7 +327,6 @@ export const excludeUnifiedIntelFactLabels = (
 }
 
 const quickFactPriority = (fact: UnifiedIntelFact): number => {
-  if (/^Reported IP \d+$/.test(fact.label)) return 6
   if (fact.label.endsWith(" status")) return 3
   if (fact.tone === "danger" || fact.tone === "warning") return 1
   if (/^(?:IOC|IP|Domain|URL|CVE|SHA-?256)$/.test(fact.label)) return 2

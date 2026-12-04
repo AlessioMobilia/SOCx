@@ -25,12 +25,19 @@ describe("floating subnet intelligence", () => {
         data: {
           networkAddress: "8.8.8.0",
           reportedAddress: [{ ipAddress: "8.8.8.8", numReports: 2 }]
+        },
+        addressSample: {
+          ip: "8.8.8.1",
+          fields: [{ label: "ISP", value: "Sample Network" }]
         }
       }
     })
 
     expect(presentation.report).not.toContain("Unified intelligence report")
-    expect(presentation.report).toContain("Reported IPs:")
+    expect(presentation.report).toContain("Reported IPs: 1")
+    expect(presentation.report).toMatch(/ISP:\s+Sample Network/)
+    expect(presentation.report).not.toContain("8.8.8.8")
+    expect(presentation.clipboard).not.toContain("Sample Network")
     expect(presentation.report.match(/Network:/g)).toHaveLength(1)
     expect(presentation.abuseError).toBeNull()
   })

@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { sendToBackground } from "@plasmohq/messaging"
 import { Storage } from "@plasmohq/storage"
 
+import { getSubnetReportedCount } from "../utility/abuseSubnet"
 import BulkCheckUI from "./BulkCheckUI"
 
 import "../styles/tailwind.css"
@@ -155,10 +156,8 @@ const describeVirusTotalPayload = (payload: any): BulkServiceStatus => {
 }
 
 const describeAbusePayload = (payload: any): BulkServiceStatus => {
-  const blockReports = Array.isArray(payload?.data?.reportedAddress)
-    ? payload.data.reportedAddress.length
-    : null
-  if (blockReports !== null) {
+  const blockReports = getSubnetReportedCount(payload?.data)
+  if (blockReports !== undefined) {
     return blockReports > 0
       ? {
           name: "AbuseIPDB",

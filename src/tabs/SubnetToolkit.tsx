@@ -22,6 +22,10 @@ import { Storage } from "@plasmohq/storage"
 import "../styles/tailwind.css"
 
 import UnifiedIntelReport from "../components/UnifiedIntelReport"
+import {
+  getSubnetReportedCount,
+  type AbuseSubnetResult
+} from "../utility/abuseSubnet"
 import { writeIntelClipboardText } from "../utility/clipboard"
 import {
   calculateIPNetwork,
@@ -50,7 +54,7 @@ import {
 } from "../utility/subnetIntelligenceExport"
 import { ensureIsDarkMode, persistIsDarkMode } from "../utility/theme"
 import { formatUnifiedIntelReport } from "../utility/unifiedIntel"
-import { downloadCSV, filterAbuseReportedAddresses } from "../utility/utils"
+import { downloadCSV } from "../utility/utils"
 
 type NetworkGroup = {
   info: IPNetworkInfo
@@ -60,7 +64,6 @@ type NetworkGroup = {
 
 type AbusePayload = {
   data?: any
-  ipDetails?: any
   Ipapi?: any
   IPinfo?: any
   error?: string
@@ -69,7 +72,7 @@ type AbusePayload = {
 }
 
 type AbuseResponse = {
-  results?: Record<string, AbusePayload>
+  results?: Record<string, AbuseSubnetResult>
   ipResults?: Record<string, AbusePayload>
   error?: string
 }
@@ -107,23 +110,6 @@ const readAbuseCounter = async (): Promise<number> => {
 }
 
 const getIpData = (payload: AbusePayload | undefined) => payload?.data?.data
-const getSubnetData = (payload: AbusePayload | undefined) => payload?.data?.data
-
-const getSubnetReportedAddresses = (
-  payload: AbusePayload | undefined,
-  confidenceMinimum: number
-): any[] =>
-  filterAbuseReportedAddresses(
-    getSubnetData(payload)?.reportedAddress,
-    confidenceMinimum
-  )
-
-const formatAbuseDateTime = (value: unknown): string => {
-  if (!value) return ""
-  const date = new Date(String(value))
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
-}
-
 const isIpFlagged = (
   payload: AbusePayload | undefined,
   confidenceMinimum: number
@@ -144,12 +130,13 @@ const isIpFlagged = (
 }
 
 const isSubnetFlagged = (
-  payload: AbusePayload | undefined,
+  payload: AbuseSubnetResult | undefined,
   confidenceMinimum: number
-): boolean => getSubnetReportedAddresses(payload, confidenceMinimum).length > 0
+): boolean =>
+  (getSubnetReportedCount(payload?.data, confidenceMinimum) ?? 0) > 0
 
 const subnetStatus = (
-  payload: AbusePayload | undefined,
+  payload: AbuseSubnetResult | undefined,
   isLoading: boolean,
   confidenceMinimum: number
 ) => {
@@ -158,15 +145,18 @@ const subnetStatus = (
       ? { label: "Not checked", tone: "neutral" }
       : { label: "Error", tone: "error" }
   }
-  const data = getSubnetData(payload)
-  if (data && Array.isArray(data.reportedAddress)) {
-    const count = getSubnetReportedAddresses(payload, confidenceMinimum).length
-    return count > 0
-      ? {
-          label: `${count} reported IP${count === 1 ? "" : "s"}`,
-          tone: "flagged"
-        }
-      : { label: "No reported IPs", tone: "clean" }
+  const count = getSubnetReportedCount(payload?.data, confidenceMinimum)
+  if (count !== undefined) {
+    if (count > 0) {
+      return {
+        label: `${count} reported IP${count === 1 ? "" : "s"}`,
+        tone: "flagged"
+      }
+    }
+    if (getSubnetReportedCount(payload?.data)) {
+      return { label: "No reports at this threshold", tone: "neutral" }
+    }
+    return { label: "No reported IPs", tone: "clean" }
   }
   return { label: isLoading ? "Checking…" : "Not checked", tone: "neutral" }
 }
@@ -227,7 +217,7 @@ const SubnetToolkit = () => {
   const [ipinfoEnabled, setIpinfoEnabled] = useState(DEFAULT_IPINFO_ENABLED)
   const [hasIpinfoApiKey, setHasIpinfoApiKey] = useState(false)
   const [subnetResults, setSubnetResults] = useState<
-    Record<string, AbusePayload>
+    Record<string, AbuseSubnetResult>
   >({})
   const [ipResults, setIpResults] = useState<Record<string, AbusePayload>>({})
   const [isLoading, setIsLoading] = useState(false)
@@ -399,28 +389,34 @@ const SubnetToolkit = () => {
   }, [refreshCounter])
 
   useEffect(() => {
+    if (!themeLoaded) return
     storage.set(INPUT_KEY, inputText)
-  }, [inputText])
+  }, [inputText, themeLoaded])
 
   useEffect(() => {
+    if (!themeLoaded) return
     storage.set("subnetExtractorIpv4", ipv4Prefix)
     storage.set("subnetExtractorIpv6", ipv6Prefix)
-  }, [ipv4Prefix, ipv6Prefix])
+  }, [ipv4Prefix, ipv6Prefix, themeLoaded])
 
   useEffect(() => {
+    if (!themeLoaded) return
     storage.set("subnetCheckConfidence", confidenceMinimum)
-  }, [confidenceMinimum])
+  }, [confidenceMinimum, themeLoaded])
 
   useEffect(() => {
+    if (!themeLoaded) return
     storage.set("subnetIpapiEnabled", ipapiEnabled)
-  }, [ipapiEnabled])
+  }, [ipapiEnabled, themeLoaded])
 
   useEffect(() => {
+    if (!themeLoaded) return
     storage.set("subnetIpinfoEnabled", ipinfoEnabled)
-  }, [ipinfoEnabled])
+  }, [ipinfoEnabled, themeLoaded])
 
   useEffect(() => {
     requestVersion.current += 1
+    setIsLoading(false)
     setSubnetResults({})
     setIpResults({})
     setResultFilter("all")
@@ -508,7 +504,6 @@ const SubnetToolkit = () => {
           subnets: string[]
           ips: string[]
           maxAgeInDays: number
-          allowLargerSubnets?: boolean
           includeIpapi: boolean
           includeIpinfo: boolean
         },
@@ -521,20 +516,20 @@ const SubnetToolkit = () => {
             : [],
           ips: checkIndividualIps ? individualIps : [],
           maxAgeInDays: LOOKBACK_DAYS,
-          allowLargerSubnets: hasPaidAbusePlan,
           includeIpapi: ipapiEnabled,
           includeIpinfo: ipinfoEnabled
         }
       })
       if (version !== requestVersion.current) return
-      setSubnetResults(response?.results ?? {})
-      setIpResults(response?.ipResults ?? {})
-      if (response?.error) {
+      if (!response) throw new Error("Missing IP intelligence response")
+      setSubnetResults(response.results ?? {})
+      setIpResults(response.ipResults ?? {})
+      if (response.error) {
         setMessage(response.error)
       } else {
-        const payloads = [
-          ...Object.values(response?.results ?? {}),
-          ...Object.values(response?.ipResults ?? {})
+        const payloads: AbusePayload[] = [
+          ...Object.values(response.results ?? {}),
+          ...Object.values(response.ipResults ?? {})
         ]
         const checked = payloads.filter(
           (payload) =>
@@ -575,26 +570,10 @@ const SubnetToolkit = () => {
     }
   }
 
-  const getSubnetUnifiedPayload = (group: NetworkGroup) => {
-    const payload = subnetResults[group.info.cidr]
-    const subnetData = getSubnetData(payload)
-    const filteredResponse = subnetData
-      ? {
-          ...payload?.data,
-          data: {
-            ...subnetData,
-            reportedAddress: getSubnetReportedAddresses(
-              payload,
-              confidenceMinimum
-            )
-          }
-        }
-      : payload?.data
-    return {
-      AbuseIPDB: payload?.error ? { error: payload.error } : filteredResponse,
-      AbuseIPDBRepresentative: payload?.ipDetails
-    }
-  }
+  const getSubnetUnifiedPayload = (group: NetworkGroup) => ({
+    AbuseIPDB: subnetResults[group.info.cidr],
+    subnetConfidenceMinimum: confidenceMinimum
+  })
 
   const formatIpIntel = (ip: string): string => {
     const report = formatUnifiedIntelReport(getIpUnifiedPayload(ip))
@@ -1088,10 +1067,6 @@ const SubnetToolkit = () => {
               {visibleGroups.map((group) => {
                 const { info } = group
                 const subnetPayload = subnetResults[info.cidr]
-                const reportedAddresses = getSubnetReportedAddresses(
-                  subnetPayload,
-                  confidenceMinimum
-                )
                 const status = subnetStatus(
                   subnetPayload,
                   isLoading,
@@ -1211,11 +1186,11 @@ const SubnetToolkit = () => {
                             {status.label}
                           </span>
                         </div>
-                        {subnetResults[info.cidr]?.error ? (
+                        {subnetPayload?.error ? (
                           <p className="mt-2 text-xs text-socx-muted dark:text-socx-muted-dark">
-                            {subnetResults[info.cidr].error}
+                            {subnetPayload.error}
                           </p>
-                        ) : getSubnetData(subnetResults[info.cidr]) ? (
+                        ) : subnetPayload?.data ? (
                           <div className="mt-2 text-xs">
                             <UnifiedIntelReport
                               data={getSubnetUnifiedPayload(group)}
@@ -1225,45 +1200,10 @@ const SubnetToolkit = () => {
                               }
                               initialFieldCount={6}
                             />
-                            {reportedAddresses.length > 0 ? (
-                              <div className="socx-scroll mt-2 max-h-48 space-y-1.5 overflow-y-auto">
-                                {reportedAddresses.map((entry: any) => (
-                                  <div
-                                    key={entry.ipAddress}
-                                    className="rounded-lg bg-amber-500/10 px-2 py-1.5">
-                                    <div className="flex flex-wrap items-center justify-between gap-1">
-                                      <span className="break-all font-mono font-semibold">
-                                        {entry.ipAddress}
-                                      </span>
-                                      <span className="font-semibold">
-                                        {entry.abuseConfidenceScore ?? 0}% score
-                                      </span>
-                                    </div>
-                                    <p className="mt-0.5 text-[10px] text-socx-muted dark:text-socx-muted-dark">
-                                      {entry.numReports ??
-                                        entry.totalReports ??
-                                        "?"}{" "}
-                                      reports
-                                      {entry.mostRecentReport
-                                        ? ` • Last: ${formatAbuseDateTime(entry.mostRecentReport)}`
-                                        : ""}
-                                      {entry.countryCode
-                                        ? ` • ${entry.countryCode}`
-                                        : ""}
-                                    </p>
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <p className="mt-2 text-xs text-socx-muted dark:text-socx-muted-dark">
-                                No reported addresses in this block.
-                              </p>
-                            )}
                           </div>
                         ) : (
                           <p className="mt-2 text-xs text-socx-muted dark:text-socx-muted-dark">
-                            Run the analysis to inspect reported addresses in
-                            this block.
+                            Run the analysis to check reports for this block.
                           </p>
                         )}
                       </div>
