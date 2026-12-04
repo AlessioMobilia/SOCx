@@ -15,6 +15,7 @@ import {
 import {
   apiRequestCoordinator,
   ApiRequestError,
+  digestApiKey,
   type ApiProvider
 } from "./requestCoordinator"
 
@@ -45,6 +46,8 @@ const readErrorDetails = async (response: Response): Promise<string> => {
 const fetchProviderJson = <T>({
   provider,
   cacheKey,
+  credential,
+  signal,
   url,
   init,
   counterName,
@@ -55,6 +58,8 @@ const fetchProviderJson = <T>({
 }: {
   provider: ApiProvider
   cacheKey: string
+  credential?: string
+  signal?: AbortSignal
   url: string
   init: RequestInit
   counterName: string
@@ -66,14 +71,16 @@ const fetchProviderJson = <T>({
   apiRequestCoordinator.run({
     provider,
     cacheKey,
+    credential,
+    signal,
     maxRetries,
     minimumIntervalMs,
-    request: async () => {
+    request: async (requestSignal) => {
       const response = await fetch(url, {
         ...init,
         credentials: "omit",
         redirect: "error",
-        signal: AbortSignal.timeout(15_000)
+        signal: AbortSignal.any([requestSignal, AbortSignal.timeout(15_000)])
       })
       if (notFoundAsNull && response.status === 404) return null
       if (!response.ok) {
@@ -175,6 +182,7 @@ export const fetchAPIVT = (
   fetchProviderJson({
     provider: "VirusTotal",
     cacheKey,
+    credential: apiKey,
     url,
     init: {
       method: "GET",
@@ -191,13 +199,23 @@ export const fetchAPIVT = (
 
 export const checkAbuseIPDB = async (
   ioc: string,
-  verbose = true
+  verbose = true,
+  signal?: AbortSignal
 ): Promise<any> => {
   const apiKey = await storage.get<string>("abuseIPDBApiKey")
   if (!apiKey) {
     throw new Error("AbuseIPDB API key not found.")
   }
 
+  return requestAbuseIP(ioc, apiKey, verbose, signal)
+}
+
+const requestAbuseIP = (
+  ioc: string,
+  apiKey: string,
+  verbose: boolean,
+  signal?: AbortSignal
+) => {
   const url = new URL("https://api.abuseipdb.com/api/v2/check")
   url.searchParams.set("ipAddress", ioc)
   url.searchParams.set("maxAgeInDays", "30")
@@ -207,14 +225,23 @@ export const checkAbuseIPDB = async (
     apiKey,
     `ip:${ioc}:30:${verbose ? "verbose" : "summary"}`,
     {
-      maxRetries: verbose ? undefined : 0
+      maxRetries: verbose ? undefined : 0,
+      signal
     }
   )
 }
 
 export const checkAbuseIPDBSubnet = async (
   info: IPNetworkInfo,
-  { paidPlan, maxAgeInDays }: { paidPlan: boolean; maxAgeInDays?: number }
+  {
+    paidPlan,
+    maxAgeInDays,
+    signal
+  }: {
+    paidPlan: boolean
+    maxAgeInDays?: number
+    signal?: AbortSignal
+  }
 ): Promise<AbuseSubnetResult> => {
   if (!info.isPublic) {
     return { error: `${info.scope} - not checked`, skipped: true }
@@ -246,10 +273,12 @@ export const checkAbuseIPDBSubnet = async (
       apiKey,
       `subnet-summary:${info.cidr}:${age}`,
       {
-        mapResponse: summarizeAbuseSubnet
+        mapResponse: summarizeAbuseSubnet,
+        signal
       }
     )
   } catch (error) {
+    signal?.throwIfAborted()
     return {
       error:
         error instanceof Error ? error.message : "AbuseIPDB block check failed"
@@ -263,9 +292,10 @@ export const checkAbuseIPDBSubnet = async (
     fields: []
   }
   try {
-    const sample = await checkAbuseIPDB(ip, false)
+    const sample = await requestAbuseIP(ip, apiKey, false, signal)
     addressSample.fields = getAbuseNetworkFields(sample?.data)
   } catch {
+    signal?.throwIfAborted()
     // The block verdict is still available if the optional IP lookup fails.
   }
   return { ...block, addressSample }
@@ -275,11 +305,16 @@ export const fetchAPIAbuse = <T = any>(
   url: string,
   apiKey: string,
   cacheKey = url,
-  options: { mapResponse?: (payload: unknown) => T; maxRetries?: number } = {}
+  options: {
+    mapResponse?: (payload: unknown) => T
+    maxRetries?: number
+    signal?: AbortSignal
+  } = {}
 ): Promise<T | null> =>
   fetchProviderJson({
     provider: "AbuseIPDB",
     cacheKey,
+    credential: apiKey,
     url,
     init: {
       method: "GET",
@@ -310,6 +345,7 @@ export const checkNvdCve = async (ioc: string): Promise<any | null> => {
   const payload = await fetchProviderJson<any>({
     provider: "NVD",
     cacheKey: `cve:${cveId}`,
+    credential: apiKey,
     url: url.toString(),
     init: { method: "GET", headers },
     counterName: "NVD",
@@ -321,11 +357,14 @@ export const checkNvdCve = async (ioc: string): Promise<any | null> => {
 
 // ---------------- IPAPI ----------------
 
-export const checkIpapi = async (ioc: string): Promise<any> => {
+export const checkIpapi = async (
+  ioc: string,
+  signal?: AbortSignal
+): Promise<any> => {
   const apiKey = (await storage.get<string>(IPAPI_API_KEY))?.trim()
   const url = "https://api.ipapi.is/"
   const payload = apiKey
-    ? await fetchIpapi(url, `ip:${ioc}:authenticated`, {
+    ? await fetchIpapi(url, `ip:${ioc}:authenticated`, signal, apiKey, {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -335,7 +374,8 @@ export const checkIpapi = async (ioc: string): Promise<any> => {
       })
     : await fetchIpapi(
         `${url}?q=${encodeURIComponent(ioc)}`,
-        `ip:${ioc}:anonymous`
+        `ip:${ioc}:anonymous`,
+        signal
       )
   if (payload?.error) {
     throw new Error(`IP-API error: ${payload.error}`)
@@ -346,6 +386,8 @@ export const checkIpapi = async (ioc: string): Promise<any> => {
 const fetchIpapi = (
   url: string,
   cacheKey: string,
+  signal?: AbortSignal,
+  credential?: string,
   init: RequestInit = {
     method: "GET",
     headers: { Accept: "application/json" }
@@ -354,6 +396,8 @@ const fetchIpapi = (
   fetchProviderJson({
     provider: "IPAPI",
     cacheKey,
+    credential,
+    signal,
     url,
     init,
     counterName: "IPAPI"
@@ -361,7 +405,10 @@ const fetchIpapi = (
 
 // ---------------- IPINFO ----------------
 
-export const checkIpinfo = async (ioc: string): Promise<any> => {
+export const checkIpinfo = async (
+  ioc: string,
+  signal?: AbortSignal
+): Promise<any> => {
   const apiKey = (await storage.get<string>(IPINFO_API_KEY))?.trim()
   if (!apiKey) {
     throw new Error("IPinfo API token not found.")
@@ -371,6 +418,8 @@ export const checkIpinfo = async (ioc: string): Promise<any> => {
     fetchProviderJson<any>({
       provider: "IPinfo",
       cacheKey: `ip:${ioc}:${endpoint}`,
+      credential: apiKey,
+      signal,
       url: `https://api.ipinfo.io/${endpoint}/${encodeURIComponent(ioc)}`,
       init: {
         method: "GET",
@@ -382,23 +431,30 @@ export const checkIpinfo = async (ioc: string): Promise<any> => {
       counterName: "IPINFO"
     })
 
-  const savedEndpoint = await storage.get<"lookup" | "lite">(
-    IPINFO_ENDPOINT_KEY
-  )
+  const fingerprint = await digestApiKey(apiKey)
+  const savedEndpoint = await storage.get<{
+    fingerprint: string
+    endpoint: "lite"
+  }>(IPINFO_ENDPOINT_KEY)
   let payload: any
-  if (savedEndpoint === "lite") {
+  if (
+    savedEndpoint?.fingerprint === fingerprint &&
+    savedEndpoint.endpoint === "lite"
+  ) {
     payload = await fetchIpinfoEndpoint("lite")
   } else {
     try {
       payload = await fetchIpinfoEndpoint("lookup")
-      await storage.set(IPINFO_ENDPOINT_KEY, "lookup")
     } catch (error) {
       if (
         error instanceof ApiRequestError &&
         (error.status === 403 || error.status === 404)
       ) {
         payload = await fetchIpinfoEndpoint("lite")
-        await storage.set(IPINFO_ENDPOINT_KEY, "lite")
+        await storage.set(IPINFO_ENDPOINT_KEY, {
+          fingerprint,
+          endpoint: "lite"
+        })
       } else {
         throw error
       }
@@ -430,13 +486,18 @@ export const checkProxyCheck = async (ioc: string): Promise<any> => {
   })
 
   const url = `https://proxycheck.io/v3/${encodeURIComponent(ioc)}?${params.toString()}`
-  return fetchProxyCheck(url, `ip:${ioc}`)
+  return fetchProxyCheck(url, `ip:${ioc}`, apiKey)
 }
 
-const fetchProxyCheck = (url: string, cacheKey: string): Promise<any> =>
+const fetchProxyCheck = (
+  url: string,
+  cacheKey: string,
+  credential: string
+): Promise<any> =>
   fetchProviderJson({
     provider: "ProxyCheck",
     cacheKey,
+    credential,
     url,
     init: {
       method: "GET",

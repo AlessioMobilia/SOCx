@@ -32,9 +32,17 @@ type CoordinatorOptions = {
 type CoordinatedRequest<T> = {
   provider: ApiProvider
   cacheKey: string
-  request: () => Promise<T>
+  credential?: string
+  signal?: AbortSignal
+  request: (signal: AbortSignal) => Promise<T>
   maxRetries?: number
   minimumIntervalMs?: number
+}
+
+type InFlightRequest = {
+  controller: AbortController
+  result: Promise<unknown>
+  consumers: number
 }
 
 const CACHE_PREFIX = "api-response-cache:"
@@ -51,16 +59,28 @@ const DEFAULT_PROVIDER_INTERVALS: Record<ApiProvider, number> = {
 
 const storage = new Storage({ area: "local" })
 
-const hashCacheKey = (value: string): string => {
-  let first = 0x811c9dc5
-  let second = 0x9e3779b9
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    first = Math.imul(first ^ code, 0x01000193)
-    second = Math.imul(second ^ code, 0x85ebca6b)
-  }
-  return `${(first >>> 0).toString(16)}${(second >>> 0).toString(16)}`
+export const digestApiKey = async (value: string): Promise<string> => {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value)
+  )
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("")
 }
+
+const awaitUntilAborted = <T>(
+  result: Promise<T>,
+  signal: AbortSignal
+): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    if (signal.aborted) abort()
+    else signal.addEventListener("abort", abort, { once: true })
+    void result
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", abort))
+  })
 
 const persistentCacheStore: RequestCacheStore = {
   get: <T>(key: string) => storage.get<CacheRecord<T>>(key),
@@ -100,7 +120,7 @@ export class ApiRequestCoordinator {
   private readonly resolveCacheTtlMs: () => Promise<number>
   private readonly providerQueues = new Map<ApiProvider, Promise<void>>()
   private readonly providerLastStartedAt = new Map<ApiProvider, number>()
-  private readonly inFlight = new Map<string, Promise<unknown>>()
+  private readonly inFlight = new Map<string, InFlightRequest>()
   private cacheGeneration = 0
 
   constructor(options: CoordinatorOptions = {}) {
@@ -132,28 +152,48 @@ export class ApiRequestCoordinator {
     return this.resolveCacheTtlMs()
   }
 
-  run<T>({
+  async run<T>({
     provider,
     cacheKey,
+    credential,
+    signal,
     request,
     maxRetries = 2,
     minimumIntervalMs
   }: CoordinatedRequest<T>): Promise<T> {
-    const requestKey = `${provider}:${cacheKey}`
-    const existing = this.inFlight.get(requestKey) as Promise<T> | undefined
-    if (existing) return existing
+    signal?.throwIfAborted()
+    const requestKey = JSON.stringify([provider, cacheKey, credential])
+    let active = this.inFlight.get(requestKey)
+    if (!active) {
+      const controller = new AbortController()
+      const result = this.runInternal(
+        provider,
+        requestKey,
+        request,
+        controller.signal,
+        maxRetries,
+        this.cacheGeneration,
+        minimumIntervalMs
+      ).finally(() => {
+        if (this.inFlight.get(requestKey)?.controller === controller) {
+          this.inFlight.delete(requestKey)
+        }
+      })
+      active = { controller, result, consumers: 0 }
+      this.inFlight.set(requestKey, active)
+    }
 
-    const generation = this.cacheGeneration
-    const coordinated = this.runInternal(
-      provider,
-      requestKey,
-      request,
-      maxRetries,
-      generation,
-      minimumIntervalMs
-    ).finally(() => this.inFlight.delete(requestKey))
-    this.inFlight.set(requestKey, coordinated)
-    return coordinated
+    active.consumers += 1
+    try {
+      const result = active.result as Promise<T>
+      return await (signal ? awaitUntilAborted(result, signal) : result)
+    } finally {
+      active.consumers -= 1
+      if (active.consumers === 0 && this.inFlight.get(requestKey) === active) {
+        this.inFlight.delete(requestKey)
+        active.controller.abort()
+      }
+    }
   }
 
   async clearCache(): Promise<void> {
@@ -164,19 +204,22 @@ export class ApiRequestCoordinator {
   private async runInternal<T>(
     provider: ApiProvider,
     requestKey: string,
-    request: () => Promise<T>,
+    request: (signal: AbortSignal) => Promise<T>,
+    signal: AbortSignal,
     maxRetries: number,
     generation: number,
     minimumIntervalMs?: number
   ): Promise<T> {
-    const storageKey = `${CACHE_PREFIX}${provider}:${hashCacheKey(requestKey)}`
+    const storageKey = `${CACHE_PREFIX}${provider}:${await digestApiKey(requestKey)}`
     const cacheTtlMs = await this.currentCacheTtlMs()
+    signal.throwIfAborted()
     let cached: CacheRecord<T> | undefined
     try {
       cached = await this.cacheStore.get<T>(storageKey)
     } catch (error) {
       console.warn("Unable to read the API response cache:", error)
     }
+    signal.throwIfAborted()
     if (cached) {
       // The configured TTL wins over the one the entry was written with, so a
       // shorter window takes effect on the next lookup.
@@ -193,8 +236,15 @@ export class ApiRequestCoordinator {
     }
 
     const value = await this.enqueue(provider, () =>
-      this.executeWithRetry(provider, request, maxRetries, minimumIntervalMs)
+      this.executeWithRetry(
+        provider,
+        request,
+        signal,
+        maxRetries,
+        minimumIntervalMs
+      )
     )
+    signal.throwIfAborted()
     if (generation === this.cacheGeneration && this.isCacheable(value)) {
       try {
         const storedAt = this.now()
@@ -228,37 +278,43 @@ export class ApiRequestCoordinator {
 
   private async executeWithRetry<T>(
     provider: ApiProvider,
-    request: () => Promise<T>,
+    request: (signal: AbortSignal) => Promise<T>,
+    signal: AbortSignal,
     maxRetries: number,
     minimumIntervalMs?: number
   ): Promise<T> {
     let attempt = 0
     while (true) {
       try {
-        await this.waitForProvider(provider, minimumIntervalMs)
-        return await request()
+        await this.waitForProvider(provider, signal, minimumIntervalMs)
+        return await request(signal)
       } catch (error) {
+        signal.throwIfAborted()
         if (attempt >= maxRetries || !isTransientError(error)) throw error
         const retryAfterMs =
           error instanceof ApiRequestError ? error.retryAfterMs : undefined
         const backoffMs = retryAfterMs ?? 750 * 2 ** attempt
         if (backoffMs > MAX_INLINE_RETRY_DELAY_MS) throw error
         attempt += 1
-        await this.sleep(backoffMs)
+        await awaitUntilAborted(this.sleep(backoffMs), signal)
       }
     }
   }
 
   private async waitForProvider(
     provider: ApiProvider,
+    signal: AbortSignal,
     minimumIntervalMs?: number
   ): Promise<void> {
     const interval = minimumIntervalMs ?? this.providerIntervals[provider]
     const lastStartedAt = this.providerLastStartedAt.get(provider)
     if (lastStartedAt !== undefined) {
       const waitMs = Math.max(0, interval - (this.now() - lastStartedAt))
-      if (waitMs > 0) await this.sleep(waitMs)
+      if (waitMs > 0 && !signal.aborted) {
+        await awaitUntilAborted(this.sleep(waitMs), signal)
+      }
     }
+    signal.throwIfAborted()
     this.providerLastStartedAt.set(provider, this.now())
   }
 

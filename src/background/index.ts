@@ -16,8 +16,10 @@ import {
   QUERY_COMMAND,
   SMART_FORMAT_COMMAND
 } from "../utility/shortcuts"
+import { SUBNET_CHECK_PORT } from "../utility/subnetCheck"
 import { handleMenuClick } from "./menu-handler"
 import { getContextMenuApi, setupContextMenus } from "./menus"
+import { runSubnetCheck } from "./messages/check-subnet-abuse"
 import { setupQueryMenus } from "./query-menus"
 import { openQueryWorkspace } from "./query-workspace"
 
@@ -50,6 +52,23 @@ const buttonPreferenceMessages = new Set([
 ])
 
 console.log("Background script loaded")
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== SUBNET_CHECK_PORT || port.sender?.id !== chrome.runtime.id)
+    return
+  const controller = new AbortController()
+  port.onDisconnect.addListener(() => controller.abort())
+  let started = false
+  port.onMessage.addListener((body) => {
+    if (started) return
+    started = true
+    void runSubnetCheck(body, controller.signal)
+      .then((response) => {
+        if (!controller.signal.aborted) port.postMessage(response)
+      })
+      .catch(() => port.disconnect())
+  })
+})
 
 const queryMenusEnabled = async (): Promise<boolean> => {
   try {

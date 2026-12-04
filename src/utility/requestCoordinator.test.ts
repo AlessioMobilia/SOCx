@@ -31,6 +31,112 @@ const zeroIntervals = {
 } as const
 
 describe("API request coordinator", () => {
+  it("isolates persisted responses by provider credential without storing the key", async () => {
+    const cacheStore = createMemoryStore()
+    const write = vi.spyOn(cacheStore, "set")
+    const options = { cacheStore, providerIntervals: zeroIntervals }
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce("key A result")
+      .mockResolvedValueOnce("key B result")
+    const lookup = {
+      provider: "AbuseIPDB" as const,
+      cacheKey: "block",
+      request
+    }
+    await expect(
+      new ApiRequestCoordinator(options).run({
+        ...lookup,
+        credential: "fixture-credential-a"
+      })
+    ).resolves.toBe("key A result")
+    await expect(
+      new ApiRequestCoordinator(options).run({
+        ...lookup,
+        credential: "fixture-credential-b"
+      })
+    ).resolves.toBe("key B result")
+    await expect(
+      new ApiRequestCoordinator(options).run({
+        ...lookup,
+        credential: "fixture-credential-a"
+      })
+    ).resolves.toBe("key A result")
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(write.mock.calls.map(([key]) => key)).toEqual([
+      expect.stringMatching(/^api-response-cache:AbuseIPDB:[0-9a-f]{64}$/),
+      expect.stringMatching(/^api-response-cache:AbuseIPDB:[0-9a-f]{64}$/)
+    ])
+    expect(write.mock.calls[0][0]).not.toBe(write.mock.calls[1][0])
+  })
+
+  it("aborts an active provider request when the last consumer cancels", async () => {
+    const controller = new AbortController()
+    const request = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true
+          })
+        })
+    )
+    const coordinator = new ApiRequestCoordinator({
+      cacheStore: createMemoryStore(),
+      providerIntervals: zeroIntervals
+    })
+    const pending = coordinator.run({
+      provider: "AbuseIPDB",
+      cacheKey: "block",
+      request,
+      signal: controller.signal
+    })
+    const rejected = expect(pending).rejects.toMatchObject({
+      name: "AbortError"
+    })
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    controller.abort()
+    await rejected
+    expect(request.mock.calls[0][0].aborted).toBe(true)
+    await expect(
+      coordinator.run({
+        provider: "AbuseIPDB",
+        cacheKey: "block",
+        request: async () => "new response"
+      })
+    ).resolves.toBe("new response")
+  })
+
+  it("keeps a shared provider request active for a second consumer", async () => {
+    const controller = new AbortController()
+    let finish!: (value: string) => void
+    const request = vi.fn(
+      (_signal: AbortSignal) =>
+        new Promise<string>((resolve) => {
+          finish = resolve
+        })
+    )
+    const coordinator = new ApiRequestCoordinator({
+      cacheStore: createMemoryStore(),
+      providerIntervals: zeroIntervals
+    })
+    const lookup = {
+      provider: "AbuseIPDB" as const,
+      cacheKey: "block",
+      request
+    }
+    const pending = coordinator.run({ ...lookup, signal: controller.signal })
+    const rejected = expect(pending).rejects.toMatchObject({
+      name: "AbortError"
+    })
+    const shared = coordinator.run(lookup)
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    controller.abort()
+    await rejected
+    expect(request.mock.calls[0][0].aborted).toBe(false)
+    finish("result")
+    await expect(shared).resolves.toBe("result")
+  })
+
   it("surfaces quota backoff that would outlast the inline retry window", async () => {
     const sleep = vi.fn(async () => {})
     const error = new ApiRequestError("Quota exceeded", 429, 60_000)

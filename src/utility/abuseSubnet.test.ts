@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { Storage } from "@plasmohq/storage"
+
 import { getSubnetReportedCount, summarizeAbuseSubnet } from "./abuseSubnet"
-import { checkAbuseIPDBSubnet } from "./api"
+import { checkAbuseIPDBSubnet, checkIpinfo } from "./api"
 import { calculateIPNetwork } from "./ipCalculator"
+import { IPINFO_API_KEY, IPINFO_ENDPOINT_KEY } from "./ipEnrichment"
 import { clearApiResponseCache } from "./requestCoordinator"
 
 vi.mock("@plasmohq/storage", () => {
@@ -44,6 +47,32 @@ afterEach(async () => {
 })
 
 describe("AbuseIPDB subnet checks", () => {
+  it("does not start the sample lookup after a block request is cancelled", async () => {
+    const controller = new AbortController()
+    const fetchMock = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener(
+            "abort",
+            () => reject(init.signal?.reason),
+            { once: true }
+          )
+        })
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    const result = checkAbuseIPDBSubnet(calculateIPNetwork("8.8.8.0", 24)!, {
+      paidPlan: false,
+      signal: controller.signal
+    })
+    const rejected = expect(result).rejects.toMatchObject({
+      name: "AbortError"
+    })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    controller.abort()
+    await rejected
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it("counts reports at every confidence threshold and reads legacy results", () => {
     const { data } = summarizeAbuseSubnet(block)
     const expected = [3, 2, 2, 1, 1, 0]
@@ -135,5 +164,36 @@ describe("AbuseIPDB subnet checks", () => {
       error: "AbuseIPDB returned an invalid subnet response."
     })
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("IPinfo credential changes", () => {
+  it("probes the new token's endpoint instead of reusing the old Lite mode", async () => {
+    const storage = new Storage({ area: "local" })
+    await storage.remove(IPINFO_ENDPOINT_KEY)
+    await storage.set(IPINFO_API_KEY, "fixture-lite")
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      if (
+        new Headers(init.headers).get("Authorization") === "Bearer fixture-lite"
+      ) {
+        return url.includes("/lookup/")
+          ? new Response("", { status: 403 })
+          : Response.json({ as_name: "Lite network" })
+      }
+      return Response.json({ as: { name: "New network" } })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    await expect(checkIpinfo("8.8.8.8")).resolves.toEqual({
+      as_name: "Lite network"
+    })
+    await storage.set(IPINFO_API_KEY, "fixture-core")
+    await expect(checkIpinfo("8.8.8.8")).resolves.toEqual({
+      as: { name: "New network" }
+    })
+    expect(fetchMock.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+      "/lookup/8.8.8.8",
+      "/lite/8.8.8.8",
+      "/lookup/8.8.8.8"
+    ])
   })
 })

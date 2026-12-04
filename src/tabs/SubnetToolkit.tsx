@@ -16,7 +16,6 @@ import React, {
   useState
 } from "react"
 
-import { sendToBackground } from "@plasmohq/messaging"
 import { Storage } from "@plasmohq/storage"
 
 import "../styles/tailwind.css"
@@ -47,6 +46,7 @@ import {
   resolveIpapiPreference,
   resolveIpinfoPreference
 } from "../utility/ipEnrichment"
+import { requestSubnetCheck, type SubnetIpResult } from "../utility/subnetCheck"
 import {
   buildSubnetIntelligenceExportTable,
   exportSubnetIntelligenceToExcel,
@@ -60,21 +60,6 @@ type NetworkGroup = {
   info: IPNetworkInfo
   members: string[]
   hasExplicitPrefix: boolean
-}
-
-type AbusePayload = {
-  data?: any
-  Ipapi?: any
-  IPinfo?: any
-  error?: string
-  isPrivate?: boolean
-  skipped?: boolean
-}
-
-type AbuseResponse = {
-  results?: Record<string, AbuseSubnetResult>
-  ipResults?: Record<string, AbusePayload>
-  error?: string
 }
 
 type ResultFilter = "all" | "flagged"
@@ -109,9 +94,9 @@ const readAbuseCounter = async (): Promise<number> => {
   })
 }
 
-const getIpData = (payload: AbusePayload | undefined) => payload?.data?.data
+const getIpData = (payload: SubnetIpResult | undefined) => payload?.data?.data
 const isIpFlagged = (
-  payload: AbusePayload | undefined,
+  payload: SubnetIpResult | undefined,
   confidenceMinimum: number
 ): boolean => {
   const data = getIpData(payload)
@@ -219,14 +204,14 @@ const SubnetToolkit = () => {
   const [subnetResults, setSubnetResults] = useState<
     Record<string, AbuseSubnetResult>
   >({})
-  const [ipResults, setIpResults] = useState<Record<string, AbusePayload>>({})
+  const [ipResults, setIpResults] = useState<Record<string, SubnetIpResult>>({})
   const [isLoading, setIsLoading] = useState(false)
   const [message, setMessage] = useState("")
   const [isDarkMode, setIsDarkMode] = useState(true)
   const [themeLoaded, setThemeLoaded] = useState(false)
   const [dailyCount, setDailyCount] = useState(0)
   const [resultFilter, setResultFilter] = useState<ResultFilter>("all")
-  const requestVersion = useRef(0)
+  const activeCheck = useRef<AbortController | null>(null)
 
   const targets = useMemo(
     () => extractNetworkTargets(inputText, ipv4Prefix, ipv6Prefix),
@@ -415,12 +400,26 @@ const SubnetToolkit = () => {
   }, [ipinfoEnabled, themeLoaded])
 
   useEffect(() => {
-    requestVersion.current += 1
+    if (activeCheck.current) {
+      activeCheck.current.abort()
+      activeCheck.current = null
+      setMessage("IP intelligence check cancelled.")
+    }
     setIsLoading(false)
     setSubnetResults({})
     setIpResults({})
     setResultFilter("all")
-  }, [inputText, ipv4Prefix, ipv6Prefix])
+  }, [
+    inputText,
+    ipv4Prefix,
+    ipv6Prefix,
+    checkIndividualIps,
+    checkSubnetBlocks,
+    ipapiEnabled,
+    ipinfoEnabled
+  ])
+
+  useEffect(() => () => activeCheck.current?.abort(), [])
 
   useEffect(() => {
     if (!themeLoaded) return
@@ -484,6 +483,7 @@ const SubnetToolkit = () => {
   }
 
   const runAbuseCheck = async () => {
+    if (activeCheck.current) return
     if (groups.length === 0) {
       setMessage(
         "Add at least one valid IP address or subnet before running the check."
@@ -495,22 +495,13 @@ const SubnetToolkit = () => {
       return
     }
 
-    const version = requestVersion.current
+    const controller = new AbortController()
+    activeCheck.current = controller
     setIsLoading(true)
     setMessage("IP intelligence analysis in progress…")
     try {
-      const response = await sendToBackground<
+      const response = await requestSubnetCheck(
         {
-          subnets: string[]
-          ips: string[]
-          maxAgeInDays: number
-          includeIpapi: boolean
-          includeIpinfo: boolean
-        },
-        AbuseResponse
-      >({
-        name: "check-subnet-abuse",
-        body: {
           subnets: checkSubnetBlocks
             ? groups.map((group) => group.info.cidr)
             : [],
@@ -518,16 +509,17 @@ const SubnetToolkit = () => {
           maxAgeInDays: LOOKBACK_DAYS,
           includeIpapi: ipapiEnabled,
           includeIpinfo: ipinfoEnabled
-        }
-      })
-      if (version !== requestVersion.current) return
+        },
+        controller.signal
+      )
+      if (controller.signal.aborted) return
       if (!response) throw new Error("Missing IP intelligence response")
       setSubnetResults(response.results ?? {})
       setIpResults(response.ipResults ?? {})
       if (response.error) {
         setMessage(response.error)
       } else {
-        const payloads: AbusePayload[] = [
+        const payloads: SubnetIpResult[] = [
           ...Object.values(response.results ?? {}),
           ...Object.values(response.ipResults ?? {})
         ]
@@ -552,12 +544,15 @@ const SubnetToolkit = () => {
       }
       await refreshCounter()
     } catch (error) {
-      console.error("Subnet workspace check failed:", error)
-      if (version === requestVersion.current) {
+      if (!controller.signal.aborted) {
+        console.error("Subnet workspace check failed:", error)
         setMessage("Unable to complete the IP intelligence analysis.")
       }
     } finally {
-      if (version === requestVersion.current) setIsLoading(false)
+      if (activeCheck.current === controller) {
+        activeCheck.current = null
+        if (!controller.signal.aborted) setIsLoading(false)
+      }
     }
   }
 
