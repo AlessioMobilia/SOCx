@@ -4,24 +4,30 @@ packages:
 overrides:
   "@babel/core@^7": 7.29.6
   baseline-browser-mapping: 2.11.13
-  "brace-expansion@^2": 2.1.4
+  "brace-expansion@^2": 2.1.7
   "browserslist@^4": 4.28.7
   content-security-policy-parser: 0.6.0
+  "cross-spawn@^7": 7.1.0
+  "devalue@^5": 5.9.3
   esbuild: 0.25.12
   "fflate@^0.8": 0.8.3
   immutable: 5.1.9
-  "js-yaml@^4": 4.3.1
+  "js-yaml@^4": 4.3.2
   "minimatch@^9": 9.0.9
   msgpackr: 1.11.5
   "nanoid@^3": 3.3.18
   "nanoid@^5": 5.1.16
   "picomatch@^2": 2.3.2
-  "postcss-selector-parser@^6": 6.1.3
+  "postcss-selector-parser@^6": 6.1.6
   "rollup@^3": 3.30.0
-  sharp: 0.35.3
+  sharp: 0.35.5
+  "source-map-js@^1": 1.2.2
   svelte: 5.56.9
-  "svgo@^2": 2.8.3
+  "svgo@^2": 2.8.4
   tsup: 8.5.1
+  "vite@^8": 8.2.4
+  "vue@3.3.4": 3.5.47
+  "ws@^8": 8.23.0
   "yaml@^1": 1.10.3
   "yaml@^2": 2.9.0
 
