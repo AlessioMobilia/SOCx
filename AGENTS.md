@@ -88,3 +88,12 @@
   scheda. Interrompere la richiesta al provider quando l'ultimo consumatore
   annulla. Includere la credenziale nell'identità della cache e salvare solo
   il digest, senza includere la chiave in chiaro nei nomi delle voci.
+
+## Ricerca delle query
+
+- Cercare parole e prefissi nei titoli, nelle descrizioni, nei metadati
+  pertinenti e nel corpo. Tutti i termini sono in AND e le virgolette
+  delimitano frasi esatte. Ordinare i risultati per pertinenza.
+- Nelle raccolte Markdown, conservare come descrizione il paragrafo
+  introduttivo sotto il titolo della query. Verificare che parole presenti
+  solo nella descrizione siano ricercabili anche dopo l'import.

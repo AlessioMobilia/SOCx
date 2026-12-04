@@ -58,6 +58,8 @@ A Markdown index can also link to query files and Markdown collections.
 
 ## Recent sign-ins for an account
 
+Review recent sign-in activity for the account under investigation.
+
 ```kql
 SigninLogs
 | where TimeGenerated > ago(24h)
@@ -77,6 +79,9 @@ SigninLogs
 - Direct `.kql`, `.spl` and other recognized extensions import one query per
   file. A `.txt` file or an unlabelled Markdown fence needs exactly one
   technology selected in the source settings. Other code blocks are ignored.
+- The first prose paragraph under a query heading, before its code block,
+  becomes the query's description. It is shown in the preview and included
+  in search. Refresh a previously loaded Markdown source to import descriptions.
 - The importer follows relative links to recognized files on the same origin.
   On raw GitHub URLs, links stay in the same repository and ref. Visits are
   deduplicated and limited to 60 files and four levels. A readable file can

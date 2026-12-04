@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { rankEntries } from "./paletteFilters"
 import { parseReadablePack } from "./readablePacks"
 import { fetchSource } from "./registry"
 import { bundledDialectMap, renderTemplate } from "./render"
@@ -22,6 +23,42 @@ const parse = (
 afterEach(() => vi.unstubAllGlobals())
 
 describe("human-readable query collections", () => {
+  it("indexes each Markdown query's introductory paragraph without borrowing other sections", () => {
+    const {
+      packs: [pack]
+    } = parse([
+      "# Hunts",
+      "Catalogue introduction.",
+      "## Accessi",
+      "Controlla gli utenti falliti",
+      "per un account esterno.",
+      "",
+      "[Reference](https://example.test/unrelated.kql)",
+      fence + "kql",
+      "SigninLogs | take 10",
+      fence,
+      "## Invii",
+      "Controlla gli utenti sospesi.",
+      fence + "kql",
+      "AuditLogs | take 10",
+      fence
+    ])
+    const entries = pack.templates.map((template) => ({
+      key: template.id,
+      path: [],
+      template,
+      pack
+    }))
+    expect(pack.templates[0].description).toBe(
+      "Controlla gli utenti falliti per un account esterno."
+    )
+    expect(
+      rankEntries(entries, "accessi falliti esterno").map((entry) => entry.key)
+    ).toEqual(["accessi"])
+    expect(rankEntries(entries, "falliti sospesi")).toEqual([])
+    expect(rankEntries(entries, "catalogue unrelated")).toEqual([])
+  })
+
   it("uses headings and labelled blocks and substitutes quoted and raw parameters", () => {
     const result = parse([
       "# Hunts",

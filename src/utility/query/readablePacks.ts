@@ -43,6 +43,7 @@ export const readablePackKind = (
 
 type Candidate = {
   name: string
+  description?: string
   dialect: string
   body: string
   line: number
@@ -90,6 +91,9 @@ const parameterize = (body: string) => {
 
 const fencePattern = /^ {0,3}(`{3,}|~{3,})\s*([^\s]*)/
 const headingPattern = /^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/
+const linkPattern = /(?<!!)\[([^\]\n]+)\]\(\s*(?:<([^>]+)>|([^\s)]+))\s*\)/g
+const nonParagraph =
+  /^(?:[-+*]\s|\d+[.)]\s|[>|<]|\[[^\]]+\]:|!?\[[^\]]+\]\([^)]*\)$|[-*_]{3,}$)/
 
 const scanMarkdown = (
   body: string,
@@ -101,7 +105,11 @@ const scanMarkdown = (
   const warnings: string[] = []
   let title = ""
   let heading = ""
-  let fence: { marker: string; dialect?: string; start: number } | undefined
+  let description = ""
+  let paragraphEnded = false
+  let fence:
+    | { marker: string; dialect?: string; start: number; description?: string }
+    | undefined
   const lines = body.split(/\r?\n/)
   for (const [index, line] of lines.entries()) {
     const marker = fencePattern.exec(line)
@@ -115,6 +123,7 @@ const scanMarkdown = (
         if (fence.dialect) {
           candidates.push({
             name: heading || `Query at line ${fence.start + 1}`,
+            description: fence.description,
             dialect: fence.dialect,
             body: lines.slice(fence.start + 1, index).join("\n"),
             line: fence.start + 1
@@ -147,19 +156,33 @@ const scanMarkdown = (
       fence = {
         marker: marker[1],
         dialect: dialect && knownDialects.has(dialect) ? dialect : undefined,
-        start: index
+        start: index,
+        description: description || undefined
       }
+      description = ""
+      paragraphEnded = false
       continue
     }
     const section = headingPattern.exec(line)?.[1]
     if (section) {
       heading = section
       if (!title) title = section
+      description = ""
+      paragraphEnded = false
+    } else {
+      const trimmed = line.trim()
+      if (!trimmed || nonParagraph.test(trimmed)) {
+        paragraphEnded ||= Boolean(description)
+      } else if (!paragraphEnded && description.length < 2_000) {
+        const prose = trimmed.replace(linkPattern, "$1")
+        description = [description, prose]
+          .filter(Boolean)
+          .join(" ")
+          .slice(0, 2_000)
+      }
     }
-    for (const match of line.matchAll(
-      /(?<!!)\[[^\]\n]+\]\(\s*(?:<([^>]+)>|([^\s)]+))\s*\)/g
-    )) {
-      links.push(match[1] ?? match[2])
+    for (const match of line.matchAll(linkPattern)) {
+      links.push(match[2] ?? match[3])
     }
   }
   if (fence?.dialect)
@@ -236,6 +259,7 @@ export const parseReadablePack = (
     const template: QueryTemplate = {
       id: templateId,
       name,
+      description: candidate.description,
       body: text,
       requiresIocs: false,
       reference: reference.href
