@@ -1042,7 +1042,6 @@ if (!(window as any)._formatScriptInitialized) {
   }
 
   function requestIOCInfo(ioc: string): Promise<any> {
-    console.log("Requesting IOC info for:", ioc)
     return sendToBackground({
       name: "magic-ioc-request",
       body: {
@@ -1061,7 +1060,6 @@ if (!(window as any)._formatScriptInitialized) {
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.name === "copy-to-clipboard") {
-      console.log("Received copy-to-clipboard message:", message)
       const text = message.body?.text
       if (typeof text === "string") {
         writeClipboardText(text, { silent: true }).then((result) => {

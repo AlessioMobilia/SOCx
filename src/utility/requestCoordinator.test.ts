@@ -31,6 +31,22 @@ const zeroIntervals = {
 } as const
 
 describe("API request coordinator", () => {
+  it("surfaces quota backoff that would outlast the inline retry window", async () => {
+    const sleep = vi.fn(async () => {})
+    const error = new ApiRequestError("Quota exceeded", 429, 60_000)
+    const request = vi.fn().mockRejectedValue(error)
+    const coordinator = new ApiRequestCoordinator({
+      cacheStore: createMemoryStore(),
+      providerIntervals: zeroIntervals,
+      sleep
+    })
+    await expect(
+      coordinator.run({ provider: "AbuseIPDB", cacheKey: "block", request })
+    ).rejects.toBe(error)
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(sleep).not.toHaveBeenCalled()
+  })
+
   it("serves successful responses from the short-lived cache", async () => {
     let now = 1_000
     const request = vi.fn().mockResolvedValue({ verdict: "clean" })

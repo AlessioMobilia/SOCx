@@ -93,10 +93,11 @@ export const isAlreadyDefanged = (text: string): boolean => {
   return /\[\s*(?:\.|dot)\s*\]|\[:\]|\bh(?:xx|\*\*|kk)t?ps?\b/i.test(text)
 }
 
-export const uniqueStrings = (values: string[]): string[] => {
+export const uniqueStrings = (values: readonly unknown[]): string[] => {
   const seen = new Set<string>()
   const result: string[] = []
   for (const value of values) {
+    if (typeof value !== "string") continue
     const normalized = value.trim()
     if (!normalized || seen.has(normalized)) {
       continue
@@ -410,7 +411,6 @@ export const copyToClipboard = async (text: string): Promise<void> => {
       name: "copy-to-clipboard",
       body: { text: text }
     })
-    console.log("Response from content script:", response)
     if (response?.success) {
       showNotification("Done", "IOC copied to clipboard")
     } else {
@@ -838,8 +838,8 @@ export const normalizeSubnet = (input: string): NormalizedSubnet | null => {
     return null
   }
 
-  const [rawIp, rawPrefix] = trimmed.split("/")
-  if (!rawIp || !rawPrefix) {
+  const [rawIp, rawPrefix, extra] = trimmed.split("/")
+  if (!rawIp || !rawPrefix || extra !== undefined) {
     return null
   }
 
@@ -1851,23 +1851,19 @@ export const exportResultsByEngine = (results: { [key: string]: any }) => {
   downloadCSV(buildUnifiedExportTable(results), "SOCx_Unified_IOC_Report")
 }
 
-// Funzione per eseguire l'escape dei valori CSV
-const escape = (value: any): string => {
-  const str = String(value ?? "N/A")
-  return `"${str.replace(/"/g, '""').replace(/\r?\n/g, " ")}"`
+export const encodeCSVCell = (value: unknown): string => {
+  const text = String(value ?? "N/A")
+  const formulaPrefix = /^(?:[\t\r\n\0]|[\s\p{Cc}]*[=+@＝＋－＠-])/u
+  const prefix =
+    typeof value !== "number" && formulaPrefix.test(text) ? "'" : ""
+  return `"${prefix}${text.replace(/"/g, '""').replace(/\r?\n/g, " ")}"`
 }
 
-// Funzione per scaricare il CSV
 export const downloadCSV = (
   rows: any[][],
   filename: string,
   delimiter: string = ","
 ) => {
-  const escape = (value: any): string => {
-    const str = String(value ?? "N/A")
-    return `"${str.replace(/"/g, '""').replace(/\r?\n/g, " ")}"`
-  }
-
   if (rows.length < 2) return // Niente da esportare se ci sono solo intestazioni
 
   const headers = rows[0]
@@ -1887,7 +1883,7 @@ export const downloadCSV = (
   )
 
   const csv = filteredRows
-    .map((row) => row.map(escape).join(delimiter))
+    .map((row) => row.map(encodeCSVCell).join(delimiter))
     .join("\n")
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
   const url = URL.createObjectURL(blob)
@@ -2014,8 +2010,6 @@ export const formatAndCopySelection = async (
       { frameId }
     )
 
-    console.log("Response:", response)
-
     if (!response?.success) {
       console.warn("Smart formatting did not copy the selection:", response)
     }
@@ -2047,7 +2041,6 @@ export function formatSelectedText(
 }
 
 function formatSelectedTextLegacy(lastValidSelection: Selection): string {
-  console.log("Formatting selected text:", lastValidSelection)
   if (!lastValidSelection || lastValidSelection.rangeCount === 0) return ""
 
   const range = lastValidSelection.getRangeAt(0)
@@ -2061,12 +2054,10 @@ function formatSelectedTextLegacy(lastValidSelection: Selection): string {
 
   const div = document.createElement("div")
   div.appendChild(fragment)
-  console.log("Selected HTML before cleanup:", div.innerHTML)
 
   // Pulizia del contenuto
   cleanContent(div)
 
-  console.log("Selected HTML after cleanup:", div.innerHTML)
   const orderedBlocks: string[] = []
   const seenBlocks = new Set<string>()
   const seenCanonicalBlocks = new Set<string>()
@@ -2087,7 +2078,6 @@ function formatSelectedTextLegacy(lastValidSelection: Selection): string {
         return
       }
 
-      console.log(`Dati ${label} estratti:`, normalized)
       seenBlocks.add(normalized)
       seenCanonicalBlocks.add(canonical)
 
@@ -2147,7 +2137,6 @@ function formatSelectedTextLegacy(lastValidSelection: Selection): string {
   }
 
   const finalText = orderedBlocks.join("\n\n").trim()
-  console.log("Final formatted text:", finalText)
   return finalText
 }
 

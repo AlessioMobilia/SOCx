@@ -122,7 +122,7 @@ export const createTooltip = async (
   const keysToHighlight = Array.from(new Set([...CRITICAL_KEYS, ...extraKeys]))
 
   // Applica evidenziazioni (sfondo colorato)
-  let html = normalizedForView
+  let html = escapeHtml(normalizedForView)
   for (const keyLower of keysToHighlight) {
     const rx = buildKeyValueRegex(keyLower)
     html = html.replace(rx, (_m, p1, bullet, k, v) => {
@@ -215,7 +215,7 @@ export const createTooltip = async (
   const headerStrip = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;">
       <span style="font-size:11px;letter-spacing:0.3em;text-transform:uppercase;color:${headerTone};">SOCx Intel</span>
-      <span style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:${liveTone};">${headerLabel}</span>
+      <span style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:${liveTone};">${escapeHtml(headerLabel)}</span>
     </div>
     <div style="height:1px;background:rgba(255,255,255,0.08);margin-bottom:12px;"></div>
   `

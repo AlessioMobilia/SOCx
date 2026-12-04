@@ -39,6 +39,7 @@ type CoordinatedRequest<T> = {
 
 const CACHE_PREFIX = "api-response-cache:"
 const MAX_CACHE_ENTRY_CHARS = 750_000
+const MAX_INLINE_RETRY_DELAY_MS = 15_000
 const DEFAULT_PROVIDER_INTERVALS: Record<ApiProvider, number> = {
   VirusTotal: 15_000,
   AbuseIPDB: 250,
@@ -241,6 +242,7 @@ export class ApiRequestCoordinator {
         const retryAfterMs =
           error instanceof ApiRequestError ? error.retryAfterMs : undefined
         const backoffMs = retryAfterMs ?? 750 * 2 ** attempt
+        if (backoffMs > MAX_INLINE_RETRY_DELAY_MS) throw error
         attempt += 1
         await this.sleep(backoffMs)
       }

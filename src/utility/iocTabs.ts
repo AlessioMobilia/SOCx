@@ -174,7 +174,7 @@ export const openIocTabs = async ({
         tabIds.push(tab.id)
       }
     } catch (error) {
-      console.error("Unable to open the lookup tab:", url, error)
+      console.error("Unable to open the lookup tab:", error)
     }
   }
 

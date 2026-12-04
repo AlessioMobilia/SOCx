@@ -188,7 +188,6 @@ const Options = () => {
     storage.set(IPINFO_API_KEY, ipinfoApiKey)
     storage.set("proxyCheckApiKey", proxyCheckApiKey)
     storage.set("abuseIPDBPaidPlan", abuseIPDBPaidPlan)
-    console.log("Saving selectedServices:", selectedServices)
     storage.set("selectedServices", selectedServices)
     storage.set("customServices", customServices)
     persistIsDarkMode(isDarkMode)
@@ -391,7 +390,13 @@ const Options = () => {
       inspectJsonError = false
     ) => {
       try {
-        const res = await fetch(url, { ...init, headers })
+        const res = await fetch(url, {
+          ...init,
+          headers,
+          credentials: "omit",
+          redirect: "error",
+          signal: AbortSignal.timeout(15_000)
+        })
 
         if (res.ok) {
           if (inspectJsonError) {

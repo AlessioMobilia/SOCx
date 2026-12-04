@@ -196,7 +196,12 @@ const fetchText = async (
     headers.Authorization = `Bearer ${token}`
     headers["PRIVATE-TOKEN"] = token
   }
-  const response = await fetch(url, { headers })
+  const response = await fetch(url, {
+    headers,
+    credentials: "omit",
+    redirect: token ? "error" : "follow",
+    signal: AbortSignal.timeout(15_000)
+  })
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`)
   }
@@ -286,6 +291,13 @@ export const fetchSource = async (
 ): Promise<FetchOutcome> => {
   const { url } = toRawPackUrl(source.url)
   const knownDialects = new Set(bundledDialectMap().keys())
+  const fetchCatalogueFile = (target: string) =>
+    fetchText(
+      target,
+      source.token && new URL(target).origin === new URL(url).origin
+        ? source.token
+        : undefined
+    )
 
   const walkIndex = async (
     indexUrl: string,
@@ -310,7 +322,7 @@ export const fetchSource = async (
       walk.visited.add(packUrl)
       walk.files += 1
 
-      const packBody = await fetchText(packUrl, walk.source.token)
+      const packBody = await fetchCatalogueFile(packUrl)
       if (looksLikeHtmlResponse(packBody.body, packBody.contentType)) {
         throw new Error(`${entry.id} returned HTML instead of JSON`)
       }
@@ -366,7 +378,7 @@ export const fetchSource = async (
       walk.visited.add(includedUrl)
       walk.files += 1
 
-      const included = await fetchText(includedUrl, walk.source.token)
+      const included = await fetchCatalogueFile(includedUrl)
       if (looksLikeHtmlResponse(included.body, included.contentType)) {
         throw new Error(`${reference} returned HTML instead of JSON`)
       }

@@ -253,7 +253,6 @@ export function createButton(
   // evita text selection ecc. mantenendo il feeling di click
   button.addEventListener("mousedown", (event) => event.preventDefault())
   button.addEventListener("click", () => {
-    console.log(`[SOCx] Floating ${label} button clicked for IOC:`, ioc)
     onClick()
   })
 
@@ -270,7 +269,6 @@ export function createMagicButton(
 
   button.addEventListener("mousedown", (event) => event.preventDefault())
   button.addEventListener("click", () => {
-    console.log("[SOCx] Floating Magic IOC button clicked for IOC:", ioc)
     onClick()
   })
 

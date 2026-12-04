@@ -84,7 +84,6 @@ export async function handleMenuClick(info: any, tab: any) {
     extractText: () => formatAndCopySelection(tab.id, info.frameId)
   }
 
-  console.log("Menu clicked:", info.menuItemId, selection, tab.id)
   if (info.menuItemId in copyOps) {
     console.log("Copying:", info.menuItemId)
     copyOps[info.menuItemId]()

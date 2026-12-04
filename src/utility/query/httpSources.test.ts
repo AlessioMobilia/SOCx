@@ -117,6 +117,47 @@ describe("plain HTTP pack sources", () => {
     expect(outcome.packs?.[0].id).toBe("intranet-kql")
   })
 
+  it("keeps catalogue credentials on the source origin, including within nested indexes", async () => {
+    const root = "https://intranet.example/index.json"
+    const sameOrigin = "https://intranet.example/packs/intranet-kql.json"
+    const publicIndex = "https://public.example/index.json"
+    const publicPack = "https://public.example/packs/intranet-hunting-kql.json"
+    const files = {
+      [root]: {
+        ...indexFile,
+        packs: [indexFile.packs[0]],
+        includes: [publicIndex]
+      },
+      [sameOrigin]: packFile,
+      [publicIndex]: { ...indexFile, packs: [indexFile.packs[1]] },
+      [publicPack]: huntingPackFile
+    }
+    const fetchMock = vi.fn(async (url: string, _init: RequestInit) =>
+      respond(files[url])
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    const outcome = await fetchSource({
+      ...source(root),
+      token: "fixture-token"
+    })
+
+    expect(outcome.status, outcome.message).toBe("ok")
+    const requests = new Map(fetchMock.mock.calls)
+    for (const url of [root, sameOrigin]) {
+      expect(requests.get(url)).toMatchObject({
+        credentials: "omit",
+        headers: {
+          Authorization: "Bearer fixture-token",
+          "PRIVATE-TOKEN": "fixture-token"
+        },
+        redirect: "error"
+      })
+    }
+    for (const url of [publicIndex, publicPack]) {
+      expect(requests.get(url)?.headers).toEqual({ Accept: "application/json" })
+    }
+  })
+
   it("refuses a source on any other scheme", async () => {
     const fetchMock = serve({})
     vi.stubGlobal("fetch", fetchMock)
