@@ -131,10 +131,13 @@ You can install SOCx directly from your browser’s official store:
   tooltips. Free-plan block limits are enforced locally by
   default; users with a paid AbuseIPDB subscription can enable paid mode so
   larger ranges are sent to the API and validated against their actual plan.
-  Abuse results include block metadata, per-IP confidence and report counts,
-  ownership/usage data, hostnames, whitelist/TOR signals, and a compact summary
-  of recent abuse categories. Verbose per-report comments and reporter metadata
-  are intentionally omitted from generated IOC reports.
+  Subnet results summarize reported addresses by count. The confidence filter
+  updates the count locally. After a successful block check, SOCx looks up the
+  first usable IP and displays its ISP, usage, country, domain and hostnames
+  when available. The interface labels the sampled address because attribution
+  can vary within a block. Copied and exported subnet reports contain the
+  block summary. Individual IP checks still show their confidence, report
+  counts, network details, whitelist/TOR signals and recent abuse categories.
 
 - ✨ **Smart selection formatting**
   Selected EDR, SIEM, OSINT, JSON, CEF, logfmt, key/value, CSV, HTML table, and
@@ -261,12 +264,13 @@ The Query packs settings expose all three authoring paths in one place:
   source is marked **not encrypted** in the settings;
 - create or edit a template directly in the SOCx rule builder.
 
-SOCx rewrites `blob` links to their raw form automatically. Private repositories
-are supported with a token; pin a source to a tag or a commit instead of a
-branch when you want reproducibility. Each source accepts valid updates
-automatically by default. Disable **Automatically accept updates** on a source
-when every changed content hash must remain on the previous cache until an
-analyst chooses **Accept change**.
+SOCx rewrites `blob` links to their raw form automatically. For a private
+repository, provide the final raw HTTPS URL and a token. The token is sent only
+to the source origin, and authenticated requests require a direct response.
+Pin a source to a tag or a commit when you want reproducibility. Each source
+accepts valid updates automatically by default. Disable **Automatically accept
+updates** on a source when every changed content hash must remain on the
+previous cache until an analyst chooses **Accept change**.
 
 ### Using them: palette and context menu
 

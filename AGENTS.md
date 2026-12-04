@@ -64,3 +64,14 @@
 - Pubblicare la correzione import/export su Chrome, Edge e Firefox da locale.
 - Conservare pacchetti, sorgente del commit di rilascio e log in
   `dist/releases/1.7.4`; distinguere invio, approvazione e disponibilità pubblica.
+
+## Revisione del 4 dicembre 2026
+
+- Condividere il check AbuseIPDB delle subnet fra workspace, Bulk Check e
+  risultato flottante. Aggregare le segnalazioni per soglia nel background.
+- Mostrare l'attribuzione del primo IP utilizzabile come dato campionato.
+  Clipboard ed export riportano il riepilogo del blocco. Conservare il
+  verdetto anche quando la richiesta di attribuzione fallisce.
+- Trattare i dati dei provider come testo nei tooltip e nei CSV. Associare il
+  token del catalogo all'origine configurata e rifiutare i redirect autenticati.
+- Controlli, rischi residui e proposte in `docs/CODE_REVIEW_2026-12-04.md`.

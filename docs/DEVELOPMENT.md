@@ -213,8 +213,8 @@ the six-fact default, access to additional facts and the unchanged full-report
 clipboard contract. Long quick-fact values must wrap without truncation in
 both the initial and expanded views.
 
-The September 2026 review and remaining development-dependency advisories are
-documented in [`CODE_REVIEW_2026-09-06.md`](CODE_REVIEW_2026-09-06.md).
+The December 2026 source review and remaining development-dependency advisories
+are documented in [`CODE_REVIEW_2026-12-04.md`](CODE_REVIEW_2026-12-04.md).
 
 ### Smart-formatting architecture
 
@@ -409,14 +409,19 @@ Run this matrix on all three browsers before a release:
    TXT/CSV/Excel exports. CSV and Excel must contain one row per subnet with the
    complete calculator fields, associated input addresses, subnet verdict and
    aggregated subnet/input-IP intelligence; Excel must use one sheet.
-   AbuseIPDB results should expose the documented block metadata and expandable
-   single-IP details, with recent report categories summarized on one line. A
+   AbuseIPDB block results should show the reported-IP count at the selected
+   confidence threshold and attribution sampled from the first usable address.
+   Verify clean blocks still show available attribution, a failed sample lookup
+   leaves the block verdict available, and a single-IP lookup still has its own
+   expandable details with the recent categories summarized on one line. A
    CIDR-only input must not render **Input IP verdicts** or a pending IP state;
    explicit standalone IPs must render it. Additional intelligence must use the
    same shared **Raw intel**, **Quick facts** and copy presentation as Bulk Check.
    Subnet-verdict Quick facts must omit network, netmask, min/max address,
    possible-host and address-space fields already visible in the calculator;
-   the Raw intel report and exports must retain them.
+   the Raw intel report and exports must retain them. Raw intel displays the
+   attribution sample. The clipboard and exports carry the block summary and
+   count. Bulk Check and the floating button use the same subnet lookup.
    Network result cards must remain one per row at every viewport width so their
    full calculator and intelligence details have enough horizontal space. Each
    information icon must expose only the styled tooltip (hover and keyboard
@@ -481,7 +486,10 @@ Run this matrix on all three browsers before a release:
     kinds are imported from the single source row. Seed the old two-list storage
     shape before an update and confirm every custom URL and both built-in caches
     remain available after automatic migration.
-    Test a private HTTPS source, disable/re-enable a source, and confirm two
+    Test a private source at its final raw HTTPS URL. Catalogue credentials
+    are scoped to that origin, so an external include and its child packs must
+    load without the token. Authenticated redirects are rejected.
+    Disable/re-enable a source, and confirm two
     sources with the same pack id remain distinct. Add a plain `http://` source
     served from the local network and confirm it imports, that it is labelled
     **not encrypted** in the settings, and that an unreachable one reports the
