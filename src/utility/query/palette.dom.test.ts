@@ -343,6 +343,19 @@ describe("query palette", () => {
     expect(rows()[0]).toContain("Failed logons")
   })
 
+  it("finds description words and requires every term in the same query", () => {
+    open()
+    const field = searchField()
+    field.value = "network outbound sessions"
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain("Network connections")
+
+    field.value = "vpn outbound"
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    expect(rows()).toHaveLength(0)
+  })
+
   it("keeps every filter on screen whatever is selected", () => {
     open()
     chip("SPL")!.click()

@@ -90,130 +90,141 @@ const titleCase = (value: string): string =>
 
 // ------------------------------------------------------------------ ranking
 
-/** Subsequence match, the same feel as an editor command palette. */
-export const fuzzyScore = (haystack: string, needle: string): number => {
-  if (!needle) return 1
-  const target = haystack.toLowerCase()
-  const query = needle.toLowerCase()
-
-  const direct = target.indexOf(query)
-  if (direct >= 0) return 1000 - direct
-
-  let score = 0
-  let cursor = 0
-  for (const character of query) {
-    const found = target.indexOf(character, cursor)
-    if (found < 0) return 0
-    score += found === cursor ? 3 : 1
-    cursor = found + 1
-  }
-  return score
-}
-
-// Searching re-scores the whole catalogue on every keystroke, and the facet
-// counts do it several times over, so the two haystacks of a template are built
-// once and kept for as long as the template object lives.
-const metadataCache = new WeakMap<QueryTemplate, string>()
-const queryCache = new WeakMap<QueryTemplate, string>()
-
-/** Name, description, group, pack, tags and custom labels. */
-export const metadataHaystack = (entry: FilterableEntry): string => {
-  const cached = metadataCache.get(entry.template)
-  if (cached !== undefined) return cached
-  const haystack = [
-    entry.template.name,
-    entry.template.description ?? "",
-    entry.path.join(" "),
-    entry.pack.name,
-    entry.pack.sourceLabel ?? "",
-    entry.pack.vendor ?? "",
-    (entry.template.tags ?? []).join(" "),
-    Object.values(resolveEntryLabels(entry)).flat().join(" ")
-  ]
-    .join(" ")
+const normalizeSearchText = (value: string): string =>
+  value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
-  metadataCache.set(entry.template, haystack)
-  return haystack
+    .replace(/\s+/gu, " ")
+    .trim()
+
+const WORDS = /[\p{L}\p{N}]+(?:[._:@/-][\p{L}\p{N}]+)*/gu
+const WORD = /^[\p{L}\p{N}]+(?:[._:@/-][\p{L}\p{N}]+)*$/u
+const WORD_PARTS = /[\p{L}\p{N}]+/gu
+
+type SearchField = {
+  text: string
+  words: Set<string>
+  weight: number
 }
 
-/**
- * Everything the query itself is made of: the statement, the fields and tables
- * it binds per indicator type, the operators, the ATT&CK references. Searching
- * for `RemoteIP`, `DeviceProcessEvents` or `T1059` has to find the templates
- * that actually contain them, not just the ones that mention them by name.
- */
-export const queryHaystack = (entry: FilterableEntry): string => {
-  const cached = queryCache.get(entry.template)
-  if (cached !== undefined) return cached
-  const bindings = Object.entries(entry.template.byType ?? {}).flatMap(
-    ([type, binding]) => [
-      type,
-      binding?.table ?? "",
-      binding?.field ?? "",
-      binding?.op ?? "",
-      binding?.suffix ?? "",
-      binding?.note ?? ""
-    ]
+type SearchTerm = { value: string; literal?: RegExp }
+
+const searchFieldsCache = new WeakMap<FilterableEntry, SearchField[]>()
+
+const getSearchFields = (entry: FilterableEntry): SearchField[] => {
+  const cached = searchFieldsCache.get(entry)
+  if (cached) return cached
+
+  const { template, pack } = entry
+  // Index complete identifiers and their parts so RemoteIP and remote ip
+  // both work as keywords, as do src_ip, src and ip.
+  const bindings = Object.values(template.byType ?? {}).flatMap((binding) => [
+    binding?.table,
+    binding?.field,
+    binding?.note
+  ])
+  const body = template.body.replace(
+    /\{\{(?:\s*var:([a-z0-9-]+))?[^}]*\}\}/gi,
+    (_match, variable) => variable ?? " "
   )
-  const haystack = [
-    entry.template.body,
-    entry.template.open ?? "",
-    entry.template.reference ?? "",
-    (entry.template.mitre ?? []).join(" "),
-    entryDialect(entry),
-    ...bindings
+  const weighted: Array<[number, Array<string | undefined>]> = [
+    [50, [template.name]],
+    [
+      30,
+      [
+        template.description,
+        ...(template.tags ?? []),
+        ...(template.mitre ?? [])
+      ]
+    ],
+    [20, [...bindings, body]],
+    [
+      10,
+      [
+        pack.name,
+        pack.sourceLabel,
+        pack.vendor,
+        entryDialect(entry),
+        ...entry.path,
+        ...Object.values(resolveEntryLabels(entry)).flat()
+      ]
+    ]
   ]
-    .join(" ")
-    .toLowerCase()
-  queryCache.set(entry.template, haystack)
-  return haystack
+  const fields = weighted.flatMap(([weight, values]) =>
+    values.flatMap((value): SearchField[] => {
+      if (!value?.trim()) return []
+      const text = normalizeSearchText(value)
+      const separated = value
+        .replace(/([\p{Lu}])([\p{Lu}][\p{Ll}])/gu, "$1 $2")
+        .replace(/([\p{Ll}\p{N}])([\p{Lu}])/gu, "$1 $2")
+      const words = new Set([
+        ...(text.match(WORDS) ?? []),
+        ...(normalizeSearchText(separated).match(WORD_PARTS) ?? [])
+      ])
+      return [{ text, words, weight }]
+    })
+  )
+  searchFieldsCache.set(entry, fields)
+  return fields
 }
 
-const MAX_SEARCH_TERMS = 6
+const readSearchTerms = (query: string): SearchTerm[] => {
+  const terms = new Map<string, SearchTerm>()
+  for (const match of query.matchAll(/"([^"]*)"|([^\s"]+)/gu)) {
+    const value = normalizeSearchText(match[1] ?? match[2])
+    if (!value) continue
+    const literal = match[1] !== undefined || !WORD.test(value)
+    const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    const key = JSON.stringify([value, literal])
+    terms.set(key, {
+      value,
+      literal: literal
+        ? new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "u")
+        : undefined
+    })
+  }
+  return [...terms.values()]
+}
 
-/**
- * Scoring is tiered so precision survives the deep search: a literal hit in the
- * name or description outranks a literal hit inside the query text, which in
- * turn outranks a scattered subsequence match. Space separated terms all have
- * to match, which is what makes `acme lateral` a usable search.
- */
-export const scoreEntry = (entry: FilterableEntry, query: string): number => {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (terms.length === 0) return 1
-
-  // Both haystacks are already lowercased by their builders.
-  const metadata = metadataHaystack(entry)
-  const deep = queryHaystack(entry)
+const scoreEntry = (entry: FilterableEntry, terms: SearchTerm[]): number => {
+  const fields = getSearchFields(entry)
   let total = 0
-
-  for (const term of terms.slice(0, MAX_SEARCH_TERMS)) {
-    const metadataIndex = metadata.indexOf(term)
-    if (metadataIndex >= 0) {
-      total += 3000 - Math.min(metadataIndex, 900)
-      continue
+  for (const term of terms) {
+    let best = 0
+    for (const field of fields) {
+      if (field.weight + 5 <= best) continue
+      const exact = term.literal
+        ? term.literal.test(field.text)
+        : field.words.has(term.value)
+      if (exact) {
+        best = Math.max(best, field.weight + 5)
+      } else if (!term.literal && term.value.length >= 3) {
+        for (const word of field.words) {
+          if (word.startsWith(term.value)) {
+            best = Math.max(best, field.weight)
+            break
+          }
+        }
+      }
     }
-    const deepIndex = deep.indexOf(term)
-    if (deepIndex >= 0) {
-      total += 2000 - Math.min(deepIndex, 900)
-      continue
-    }
-    const scattered = fuzzyScore(metadata, term)
-    if (scattered <= 0) return 0
-    total += scattered
+    if (!best) return 0
+    total += best
   }
 
-  return total
+  const title = normalizeSearchText(entry.template.name)
+  const phrase = terms.map((term) => term.value).join(" ")
+  return total + (title === phrase ? 30 : title.startsWith(phrase) ? 10 : 0)
 }
 
 export const rankEntries = <T extends FilterableEntry>(
   entries: T[],
   query: string
 ): T[] => {
-  if (!query.trim()) {
-    return entries
-  }
+  const terms = readSearchTerms(query)
+  if (terms.length === 0) return entries
   return entries
-    .map((entry) => ({ entry, score: scoreEntry(entry, query) }))
+    .map((entry) => ({ entry, score: scoreEntry(entry, terms) }))
     .filter((row) => row.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((row) => row.entry)
@@ -378,16 +389,21 @@ export const filterEntries = <T extends FilterableEntry>(
     state.search
   )
 
-/** Filtered list in display order: starred first, then everything else. */
+/** Search orders by relevance; browsing keeps the favorites section first. */
 export const applyPaletteFilters = <T extends FilterableEntry>(
   entries: T[],
   state: PaletteFilterState,
   favorites: string[] = []
 ): { entries: T[]; favoriteCount: number } => {
-  const { starred, rest } = partitionFavorites(
-    filterEntries(entries, state, favorites),
-    favorites
-  )
+  const filtered = filterEntries(entries, state, favorites)
+  if (state.search.trim()) {
+    return {
+      entries: filtered,
+      favoriteCount: filtered.filter((entry) => favorites.includes(entry.key))
+        .length
+    }
+  }
+  const { starred, rest } = partitionFavorites(filtered, favorites)
   return { entries: [...starred, ...rest], favoriteCount: starred.length }
 }
 
@@ -451,28 +467,19 @@ export const buildFacets = (
   const sourcesByKey = new Map(
     entries.map((entry) => [entrySourceKey(entry), entry.pack] as const)
   )
-  const kinds = countBy(
-    filterEntries(entries, state, favorites, "kind"),
-    (entry) => entry.pack.kind
-  )
-  const dialects = countBy(
-    filterEntries(entries, state, favorites, "dialect"),
-    entryDialect
-  )
-  const groups = countBy(
-    filterEntries(entries, state, favorites, "group"),
-    entryGroup
-  )
-  const sources = countBy(
-    filterEntries(entries, state, favorites, "source"),
-    entrySourceKey
-  )
-  const favoriteCount = filterEntries(
-    entries,
-    state,
-    favorites,
-    "favorites"
-  ).filter((entry) => favorites.includes(entry.key)).length
+  const terms = readSearchTerms(state.search)
+  const matched = terms.length
+    ? entries.filter((entry) => scoreEntry(entry, terms) > 0)
+    : entries
+  const withoutFacet = (facet: IgnorableFacet) =>
+    matched.filter((entry) => matchesFacets(entry, state, favorites, facet))
+  const kinds = countBy(withoutFacet("kind"), (entry) => entry.pack.kind)
+  const dialects = countBy(withoutFacet("dialect"), entryDialect)
+  const groups = countBy(withoutFacet("group"), entryGroup)
+  const sources = countBy(withoutFacet("source"), entrySourceKey)
+  const favoriteCount = withoutFacet("favorites").filter((entry) =>
+    favorites.includes(entry.key)
+  ).length
 
   const custom = collectFacetDefinitions(entries)
     .map((facet) => ({
@@ -481,10 +488,7 @@ export const buildFacets = (
       description: facet.description,
       options: toOptions(
         countLabels(entries, facet.id),
-        countLabels(
-          filterEntries(entries, state, favorites, labelFacetKey(facet.id)),
-          facet.id
-        ),
+        countLabels(withoutFacet(labelFacetKey(facet.id)), facet.id),
         (value) => value
       )
     }))

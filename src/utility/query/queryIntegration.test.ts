@@ -10,7 +10,7 @@ import {
 } from "../../background/query-menus"
 import { buildGroupTree } from "./groups"
 import { validateQueryPack, type QueryPack } from "./packSchema"
-import { entriesFromTree, fuzzyScore, rankEntries } from "./palette"
+import { entriesFromTree, rankEntries } from "./palette"
 import {
   buildSafeMatchPattern,
   matchPacksForUrl,
@@ -237,10 +237,9 @@ describe("palette ranking", () => {
     ])
   )
 
-  it("prefers a direct substring over a scattered match", () => {
-    expect(fuzzyScore("Network connections", "conn")).toBeGreaterThan(
-      fuzzyScore("Failed logons", "conn")
-    )
+  it("matches word prefixes without matching scattered letters", () => {
+    expect(rankEntries(entries, "conn")[0].template.id).toBe("connections")
+    expect(rankEntries(entries, "nwrk")).toHaveLength(0)
   })
 
   it("filters by name, tag and group", () => {

@@ -95,14 +95,60 @@ describe("deep search", () => {
     )
   })
 
-  it("ranks a name match above a match inside the query text", () => {
-    const ranked = rankEntries(entries, "src_ip")
-    expect(ranked[0].template.id).toBe("logons")
+  it("ranks a title match above a match inside the query text, even when starred", () => {
+    const bodyMatch = entries.find((entry) => entry.template.id === "logons")!
+    const titleMatch = {
+      ...entries[0],
+      key: "title-match",
+      template: { ...entries[0].template, name: "Look up src_ip" }
+    }
+    const ranked = applyPaletteFilters(
+      [bodyMatch, titleMatch],
+      withFilters({ search: "src_ip" }),
+      [bodyMatch.key]
+    )
+    expect(ranked.entries.map(({ key }) => key)).toEqual([
+      titleMatch.key,
+      bodyMatch.key
+    ])
+    expect(ranked.favoriteCount).toBe(1)
   })
 
   it("requires every space separated term to match", () => {
     expect(rankEntries(entries, "logons Globex")).toHaveLength(1)
     expect(rankEntries(entries, "logons Initech")).toHaveLength(0)
+    expect(
+      rankEntries(
+        entries,
+        "network connections outbound sessions towards indicators impossible"
+      )
+    ).toHaveLength(0)
+  })
+
+  it("supports exact phrases and preserves technical identifiers", () => {
+    expect(rankEntries(entries, '"failed logons"')[0].template.id).toBe(
+      "logons"
+    )
+    expect(rankEntries(entries, '"logons failed"')).toHaveLength(0)
+    expect(rankEntries(entries, "logons failed")[0].template.id).toBe("logons")
+    expect(rankEntries(entries, "remote ip")[0].template.id).toBe("connections")
+    expect(rankEntries(entries, "a")).toHaveLength(0)
+  })
+
+  it("handles accents and ignores incidental links and generic placeholders", () => {
+    const entry = {
+      ...entries[0],
+      template: {
+        ...entries[0].template,
+        name: "Autenticación",
+        reference: "https://example.test/unrelated",
+        open: "https://example.test/irrelevant"
+      }
+    }
+    expect(rankEntries([entry], "autenticacion")).toEqual([entry])
+    for (const query of ["unrelated", "irrelevant", "iocs", "ntwk"]) {
+      expect(rankEntries([entry], query)).toEqual([])
+    }
   })
 
   it("still returns everything for an empty query", () => {

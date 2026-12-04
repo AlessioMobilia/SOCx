@@ -295,12 +295,13 @@ repository declared. Sources are the SOCx community catalogue, personal
 queries, or repositories added in settings; they are not the individual packs
 inside those catalogues. When the current URL matches a known SIEM or EDR, its
 source and query language are selected automatically and remain visible as
-active filters. Search runs
-over everything — name, description, group, tags, labels — _and over the query
-itself_, so `DeviceNetworkEvents`, `src_ip` or `T1059` find the templates that
-actually contain them; space separated terms all have to match. Star a query
-with `Alt+F` or the ☆ next to its name and it is pinned to the top of the list
-under **★ Favorites**, on every console, until you unstar it.
+active filters. Search covers titles, descriptions, tags, query text,
+technical fields and catalogue labels. All terms must match the same result
+(AND), with title matches ranked ahead of descriptions and query text.
+Use quotes for an exact phrase such as `"failed logons"`. Identifiers such as
+`DeviceNetworkEvents`, `src_ip` and `T1059` are searchable directly.
+Star a query with `Alt+F` or the ☆ next to its name. Favorites appear first
+when browsing, and search results are ordered by relevance.
 
 The in-page palette and the dedicated Query workspace share the same query
 data, filtering and rendering rather than maintaining two implementations.

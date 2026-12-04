@@ -482,7 +482,7 @@ Run this matrix on all three browsers before a release:
     actions remain selection-only.
 12. Open the query palette and confirm the built-in sources populate
     automatically. Verify the catalogue count, platform matching,
-    fuzzy search, keyboard navigation, insertion into a plain input and a
+    keyword and phrase search, keyboard navigation, insertion into a plain input and a
     React/Monaco/CodeMirror console, and clipboard fallback. Confirm Sentinel
     packs do not appear on unrelated Azure portal routes. Refresh a modified
     test source and verify it is adopted automatically by default. Turn off
@@ -527,8 +527,10 @@ Run this matrix on all three browsers before a release:
     ending in an ellipsis. Search for a command and follow an
     official-documentation link. Confirm a starred
     query survives a pack refresh and a browser restart. Search for a field name
-    that only appears inside a query body, and
-    for two space separated terms. Point a source at an index whose `includes`
+    that only appears inside a query body and for a word that only appears in
+    a description. Verify that every space-separated keyword must match one
+    result, that quoted phrases preserve word order, and that favorites are
+    grouped first when browsing. Point a source at an index whose `includes`
     reference other index files and confirm every pack is imported once, that a
     duplicate pack id is refused, and that restricting the source to a couple of
     technologies re-imports it with the other languages left out. With the Query

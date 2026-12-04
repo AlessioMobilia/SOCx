@@ -33,7 +33,7 @@ import {
   type PaletteFilterState
 } from "./paletteFilters"
 
-export { fuzzyScore, rankEntries } from "./paletteFilters"
+export { rankEntries } from "./paletteFilters"
 
 const OVERLAY_ATTRIBUTE = "data-socx-query-palette"
 const MAX_Z_INDEX = "2147483647"
@@ -600,7 +600,7 @@ export const mountQueryView = (
   search.type = "text"
   search.setAttribute("aria-label", "Search queries")
   search.title =
-    "Search names, descriptions, query text, fields, commands, tags and ATT&CK identifiers"
+    "Search titles, descriptions, fields and query text. Use quotes for an exact phrase."
   // Deep search: the placeholder has to say so, or nobody types a field name.
   search.placeholder = "Search a name, a description, a field or a value"
   setStyles(search, {
@@ -1669,7 +1669,7 @@ export const mountQueryView = (
     let lastSection = ""
     for (let index = 0; index < visible; index += 1) {
       const entry = filtered[index]
-      const starred = index < favoriteCount
+      const starred = !filters.search.trim() && index < favoriteCount
       const section = starred ? `★ ${FAVORITES_LABEL}` : entry.path.join(" › ")
       if (section !== lastSection) {
         lastSection = section
