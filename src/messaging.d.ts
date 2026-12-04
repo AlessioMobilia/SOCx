@@ -7,6 +7,7 @@ declare module "@plasmohq/messaging" {
     "clear-api-cache": {}
     "magic-ioc-request": {}
     "query-library": {}
+    "query-personal": {}
     "query-sources": {}
   }
 }

@@ -115,9 +115,6 @@
       "open-query-workspace": {
         "description": "Open the SOCx query workspace"
       },
-      "open-query-builder": {
-        "description": "Open the SOCx rule builder"
-      },
       "open-subnet-extractor": {
         "description": "Open the SOCx IP and subnet intelligence workspace"
       },

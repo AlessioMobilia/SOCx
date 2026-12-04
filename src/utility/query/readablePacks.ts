@@ -6,7 +6,7 @@ import {
 } from "./packSchema"
 
 const MAX_QUERIES = 200
-const MAX_QUERY_CHARS = 20_000
+export const MAX_QUERY_CHARS = 20_000
 export const MAX_READABLE_PACK_CHARS = 512_000
 
 const LANGUAGE_ALIASES = new Map([
@@ -26,20 +26,25 @@ const languageId = (name: string) => {
   return LANGUAGE_ALIASES.get(lower) ?? lower
 }
 
-const getExtension = (url: string) =>
-  new URL(url).pathname.match(/\.([^./]+)$/)?.[1]?.toLowerCase()
+const getExtension = (filename: string) =>
+  filename.match(/\.([^./]+)$/)?.[1]?.toLowerCase()
 
-export const readablePackKind = (
-  url: string,
+export const readableFilenameKind = (
+  filename: string,
   knownDialects: ReadonlySet<string>
 ): "markdown" | "query" | undefined => {
-  const extension = getExtension(url)
+  const extension = getExtension(filename)
   if (!extension) return
   if (extension === "md" || extension === "markdown") return "markdown"
   if (extension === "txt" || knownDialects.has(languageId(extension))) {
     return "query"
   }
 }
+
+export const readablePackKind = (
+  url: string,
+  knownDialects: ReadonlySet<string>
+) => readableFilenameKind(new URL(url).pathname, knownDialects)
 
 type Candidate = {
   name: string
@@ -70,7 +75,7 @@ const slug = (value: string, fallback: string) =>
 const PARAMETER =
   /(?<![\w<?\\])(?:(["'])<([a-z][a-z0-9_-]{0,62})(\|raw)?>\1|<([a-z][a-z0-9_-]{0,62})(\|raw)?>(?![=>]))|\\(<[a-z][a-z0-9_-]{0,62}>)/gi
 
-const parameterize = (body: string) => {
+export const parameterizeReadableQuery = (body: string) => {
   const variables: NonNullable<QueryPack["variables"]> = []
   const seen = new Set<string>()
   const text = body.replace(
@@ -193,20 +198,21 @@ const scanMarkdown = (
 export const parseReadablePack = (
   body: string,
   {
-    url,
+    filename,
+    referenceUrl,
     id,
     knownDialects,
     fallbackDialect
   }: {
-    url: string
+    filename: string
+    referenceUrl?: string
     id: string
     knownDialects: Set<string>
     fallbackDialect?: string
   }
 ): ReadablePackResult => {
-  const filename = new URL(url).pathname.split("/").pop() ?? ""
   const title = filename.replace(/\.[^.]+$/, "").replace(/%20|[_-]/g, " ")
-  const markdown = readablePackKind(url, knownDialects) === "markdown"
+  const markdown = readableFilenameKind(filename, knownDialects) === "markdown"
   if (body.length > MAX_READABLE_PACK_CHARS) {
     return {
       packs: [],
@@ -218,7 +224,7 @@ export const parseReadablePack = (
     ? scanMarkdown(body, knownDialects, fallbackDialect)
     : { title, candidates: [], links: [], warnings: [] }
   if (!markdown) {
-    const detected = languageId(getExtension(url) ?? "")
+    const detected = languageId(getExtension(filename) ?? "")
     const dialect = knownDialects.has(detected) ? detected : fallbackDialect
     if (!dialect) {
       read.warnings.push(
@@ -233,11 +239,13 @@ export const parseReadablePack = (
   }
 
   const packs = new Map<string, QueryPack>()
-  const reference = new URL(url)
-  reference.search = ""
-  reference.hash = ""
-  reference.username = ""
-  reference.password = ""
+  const reference = referenceUrl && new URL(referenceUrl)
+  if (reference) {
+    reference.search = ""
+    reference.hash = ""
+    reference.username = ""
+    reference.password = ""
+  }
   for (const candidate of read.candidates.slice(0, MAX_QUERIES)) {
     const { dialect } = candidate
     const name = candidate.name.slice(0, 160)
@@ -251,7 +259,7 @@ export const parseReadablePack = (
     ) {
       templateId = `${baseId}-${suffix}`
     }
-    const { text, variables } = parameterize(candidate.body.trim())
+    const { text, variables } = parameterizeReadableQuery(candidate.body.trim())
     if (!text || text.length > MAX_QUERY_CHARS) {
       read.warnings.push(`Line ${candidate.line}: empty or oversized query`)
       continue
@@ -262,7 +270,7 @@ export const parseReadablePack = (
       description: candidate.description,
       body: text,
       requiresIocs: false,
-      reference: reference.href
+      reference: reference ? reference.href : undefined
     }
     const result = validateQueryPack(
       {

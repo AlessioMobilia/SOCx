@@ -1,6 +1,4 @@
-// Rule builder: turns templates written inside the extension into a pack file
-// that is valid against the public schema, so an analyst can hand their work to
-// the rest of the team or open a pull request against the community repository.
+// Maps persisted personal queries to and from the public pack schema.
 
 import {
   QUERY_PACK_SCHEMA,
@@ -16,7 +14,7 @@ import {
 
 export const USER_QUERY_LIBRARY_KEY = "queryPackUserLibrary"
 
-/** One entry of the personal library, as edited in the builder form. */
+/** One entry of the personal library, including entries saved by older builds. */
 export type UserQueryTemplate = {
   id: string
   name: string
@@ -68,11 +66,11 @@ export const suggestTemplateId = (
   const base = slugify(name, "query")
   const used = new Set(taken)
   if (!used.has(base)) return base
-  for (let suffix = 2; suffix < 1000; suffix += 1) {
-    const candidate = `${base}-${suffix}`.slice(0, 64)
+  for (let suffix = 2; ; suffix += 1) {
+    const tail = `-${suffix}`
+    const candidate = base.slice(0, 64 - tail.length) + tail
     if (!used.has(candidate)) return candidate
   }
-  return `${base}-${Date.now()}`.slice(0, 64)
 }
 
 /**

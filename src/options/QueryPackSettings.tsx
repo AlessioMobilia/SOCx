@@ -17,9 +17,15 @@ import {
   toRawPackUrl,
   type PackSource
 } from "../utility/query/packSources"
-import { readUserLibrary, writeUserLibrary } from "../utility/query/registry"
+import {
+  MAX_QUERY_CHARS,
+  MAX_READABLE_PACK_CHARS
+} from "../utility/query/readablePacks"
 import { bundledDialectMap } from "../utility/query/render"
-import { importUserPackText } from "../utility/query/userImport"
+import type {
+  PersonalQueryRequest,
+  PersonalQueryResponse
+} from "../utility/query/userImport"
 
 const cardClass =
   "rounded-socx-lg border border-socx-border-light bg-white/90 p-6 shadow-sm dark:border-socx-border-dark dark:bg-socx-night-soft/80"
@@ -137,6 +143,198 @@ const TechnologyPicker: React.FC<{
   )
 }
 
+const PersonalQueries = ({ technologies }: { technologies: Technology[] }) => {
+  const [name, setName] = useState("")
+  const [description, setDescription] = useState("")
+  const [dialect, setDialect] = useState("")
+  const [query, setQuery] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [notice, setNotice] = useState("")
+  const [warnings, setWarnings] = useState<string[]>([])
+
+  const save = async (
+    request: () => PersonalQueryRequest | Promise<PersonalQueryRequest>
+  ): Promise<boolean> => {
+    setBusy(true)
+    setError("")
+    setNotice("")
+    setWarnings([])
+    try {
+      const body = await request()
+      const result = await sendToBackground<
+        PersonalQueryRequest,
+        PersonalQueryResponse
+      >({
+        name: "query-personal",
+        body
+      })
+      if (!result?.imported) {
+        setError(
+          result?.errors.join(" · ") || "Unable to save personal queries."
+        )
+        return false
+      }
+      setNotice(
+        `${result.imported} ${result.imported === 1 ? "query" : "queries"} added to My queries.`
+      )
+      setWarnings(result.warnings)
+      return true
+    } catch (issue) {
+      setError(
+        issue instanceof Error
+          ? issue.message
+          : "Unable to save personal queries."
+      )
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const saved = await save(() => ({
+      action: "add",
+      query: { name, description, dialect, body: query }
+    }))
+    if (saved) {
+      setName("")
+      setDescription("")
+      setQuery("")
+    }
+  }
+
+  const importFile = (file: File) =>
+    save(async () => {
+      if (!/\.json$/i.test(file.name) && file.size > MAX_READABLE_PACK_CHARS) {
+        throw new Error("The selected query file is too large.")
+      }
+      return {
+        action: "import",
+        filename: file.name,
+        text: await file.text(),
+        dialect
+      }
+    })
+
+  return (
+    <section
+      id="personal-queries"
+      className="scroll-mt-6 space-y-3 rounded-xl border border-socx-border-light p-4 dark:border-socx-border-dark">
+      <h2 className="text-sm font-semibold">Add to My queries</h2>
+      <form
+        className="space-y-3"
+        onSubmit={(event) => void handleSubmit(event)}>
+        <fieldset disabled={busy} className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="space-y-1 text-xs font-semibold">
+              Query name
+              <input
+                className={inputClass}
+                required
+                maxLength={160}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <label className="space-y-1 text-xs font-semibold">
+              Query language
+              <select
+                className={inputClass}
+                required
+                value={dialect}
+                onChange={(event) => setDialect(event.target.value)}>
+                <option value="">Choose a language</option>
+                {technologies.map((technology) => (
+                  <option key={technology.id} value={technology.id}>
+                    {technology.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="block space-y-1 text-xs font-semibold">
+            Description (optional)
+            <textarea
+              className={inputClass}
+              rows={2}
+              maxLength={2000}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </label>
+          <label className="block space-y-1 text-xs font-semibold">
+            Query text
+            <textarea
+              className={`${inputClass} font-mono`}
+              rows={4}
+              required
+              spellCheck={false}
+              maxLength={MAX_QUERY_CHARS}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              className={buttonClass}
+              disabled={!name.trim() || !dialect || !query.trim()}>
+              <PlusCircleIcon className="h-3.5 w-3.5" />
+              Add query
+            </button>
+            <label
+              className={`${buttonClass} cursor-pointer focus-within:ring-2 focus-within:ring-socx-accent`}>
+              <ArrowUpTrayIcon className="h-3.5 w-3.5" />
+              Import from file
+              <input
+                className="sr-only"
+                type="file"
+                accept={[
+                  ".txt",
+                  ".md",
+                  ".markdown",
+                  ".json",
+                  ".ps1",
+                  ".kusto",
+                  "text/plain",
+                  ...technologies.map(({ id }) => `.${id}`)
+                ].join(",")}
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) void importFile(file)
+                  event.target.value = ""
+                }}
+              />
+            </label>
+          </div>
+        </fieldset>
+      </form>
+      <p className="text-xs text-socx-muted dark:text-socx-muted-dark">
+        Import a query file, a Markdown collection or a SOCx JSON pack. Choose a
+        language for .txt files and unlabelled Markdown blocks.
+      </p>
+      {error && (
+        <p role="alert" className="text-xs text-socx-danger">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="text-xs text-emerald-600">
+          {notice}
+        </p>
+      )}
+      {warnings.length > 0 && (
+        <p className="text-xs text-amber-700 dark:text-amber-300">
+          {warnings.slice(0, 3).join(" · ")}
+          {warnings.length > 3 && ` · ${warnings.length - 3} more warnings`}
+        </p>
+      )}
+    </section>
+  )
+}
+
 const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
   paletteEnabled,
   menuEnabled,
@@ -153,7 +351,6 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
   const [newToken, setNewToken] = useState("")
   const [newDialects, setNewDialects] = useState<string[]>([])
   const [error, setError] = useState("")
-  const [notice, setNotice] = useState("")
 
   const technologies = useMemo<Technology[]>(
     () =>
@@ -214,21 +411,6 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
     setNewLabel("")
     setNewToken("")
     setNewDialects([])
-  }
-
-  const handleFileImport = async (file?: File) => {
-    if (!file) return
-    const current = await readUserLibrary()
-    const result = importUserPackText(await file.text(), current)
-    if (result.errors.length > 0) {
-      setError(result.errors.join(" · "))
-      return
-    }
-    await writeUserLibrary(result.templates)
-    setError("")
-    setNotice(
-      `${result.imported} custom quer${result.imported === 1 ? "y" : "ies"} imported.`
-    )
   }
 
   const renderList = () => {
@@ -417,30 +599,6 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
             <MagnifyingGlassIcon className="h-3.5 w-3.5" />
             Query workspace
           </button>
-          <button
-            type="button"
-            className={buttonClass}
-            onClick={() =>
-              chrome.tabs.create({
-                url: chrome.runtime.getURL("tabs/query-builder.html")
-              })
-            }>
-            <PlusCircleIcon className="h-3.5 w-3.5" />
-            Create manually
-          </button>
-          <label className={`${buttonClass} cursor-pointer`}>
-            <ArrowUpTrayIcon className="h-3.5 w-3.5" />
-            Import from file
-            <input
-              className="hidden"
-              type="file"
-              accept=".json,application/json"
-              onChange={(event) => {
-                void handleFileImport(event.target.files?.[0])
-                event.target.value = ""
-              }}
-            />
-          </label>
           <a
             href={QUERY_PACK_REPOSITORY}
             target="_blank"
@@ -451,6 +609,8 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
           </a>
         </div>
       </div>
+
+      <PersonalQueries technologies={technologies} />
 
       <div className="grid gap-3 md:grid-cols-2">
         {[
@@ -593,7 +753,6 @@ const QueryPackSettings: React.FC<QueryPackSettingsProps> = ({
             </p>
           )}
           {error && <p className="text-xs text-socx-danger">{error}</p>}
-          {notice && <p className="text-xs text-emerald-600">{notice}</p>}
         </div>
       </div>
     </section>

@@ -43,6 +43,7 @@ import {
 } from "./packSources"
 import { parseReadablePack, readablePackKind } from "./readablePacks"
 import { bundledDialectMap } from "./render"
+import type { UserPackImportResult } from "./userImport"
 
 export const QUERY_PACK_CACHE_KEY = "queryPackCache"
 
@@ -164,10 +165,18 @@ export const readUserLibrary = async (): Promise<UserQueryTemplate[]> => {
   }
 }
 
-export const writeUserLibrary = async (
-  templates: UserQueryTemplate[]
-): Promise<void> => {
-  await storage.set(USER_QUERY_LIBRARY_KEY, templates)
+export const updateUserLibrary = async (
+  apply: (templates: UserQueryTemplate[]) => UserPackImportResult
+): Promise<UserPackImportResult> => {
+  const current = await storage.get<UserQueryTemplate[]>(USER_QUERY_LIBRARY_KEY)
+  if (current != null && !Array.isArray(current)) {
+    throw new Error("The personal query library could not be read.")
+  }
+  const result = apply(current ?? [])
+  if (result.imported > 0) {
+    await storage.set(USER_QUERY_LIBRARY_KEY, result.templates)
+  }
+  return result
 }
 
 const readCache = async (): Promise<PackCache> => {
@@ -341,13 +350,14 @@ export const fetchSource = async (
     walk: IndexWalk,
     facets: (QueryFacet[] | undefined)[]
   ): Promise<void> => {
+    const path = new URL(fileUrl).pathname.split("/").pop() ?? ""
     const { packs, links, warnings } = parseReadablePack(body, {
-      url: fileUrl,
+      filename: path,
+      referenceUrl: fileUrl,
       id: (await hashPackContent(fileUrl)).slice(0, 16),
       knownDialects,
       fallbackDialect
     })
-    const path = new URL(fileUrl).pathname.split("/").pop()
     walk.warnings.push(...warnings.map((warning) => `${path}: ${warning}`))
     for (const pack of packs) {
       if (!isSelectedDialect(source, pack.dialect)) continue

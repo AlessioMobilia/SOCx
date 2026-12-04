@@ -1,4 +1,4 @@
-import { PencilSquareIcon } from "@heroicons/react/24/outline"
+import { PlusCircleIcon } from "@heroicons/react/24/outline"
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { sendToBackground } from "@plasmohq/messaging"
@@ -156,8 +156,7 @@ const QueryWorkspace = () => {
             <div>
               <h1 className="text-2xl font-semibold">Query workspace</h1>
               <p className="text-sm text-socx-muted dark:text-socx-muted-dark">
-                Browse templates, adjust inputs and generate a ready-to-use
-                query.
+                Find and use queries from your library and enabled sources.
               </p>
             </div>
             <button
@@ -165,11 +164,11 @@ const QueryWorkspace = () => {
               className="inline-flex items-center justify-center gap-2 rounded-full border border-socx-border-light px-3 py-1.5 text-xs font-semibold transition hover:border-socx-accent hover:text-socx-accent dark:border-socx-border-dark"
               onClick={() =>
                 chrome.tabs.create({
-                  url: chrome.runtime.getURL("tabs/query-builder.html")
+                  url: chrome.runtime.getURL("options.html#personal-queries")
                 })
               }>
-              <PencilSquareIcon className="h-4 w-4" />
-              Create custom query
+              <PlusCircleIcon className="h-4 w-4" />
+              Add queries
             </button>
           </div>
         </header>

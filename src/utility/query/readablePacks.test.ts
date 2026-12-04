@@ -14,7 +14,8 @@ const parse = (
   fallbackDialect?: string
 ) =>
   parseReadablePack(lines.join("\n"), {
-    url: `https://example.test/${filename}`,
+    filename,
+    referenceUrl: `https://example.test/${filename}`,
     id: "fixture",
     knownDialects,
     fallbackDialect

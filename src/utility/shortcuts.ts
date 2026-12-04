@@ -70,12 +70,6 @@ export const SHORTCUT_COMMANDS: ShortcutCommand[] = [
     page: "tabs/query-workspace.html"
   },
   {
-    id: "open-query-builder",
-    label: "Rule builder",
-    helper: "Opens the builder for your own query templates.",
-    page: "tabs/query-builder.html"
-  },
-  {
     id: "open-subnet-extractor",
     label: "IP & subnet intelligence",
     helper: "Opens the IP calculator and AbuseIPDB workspace.",
