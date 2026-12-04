@@ -422,6 +422,13 @@ Run this matrix on all three browsers before a release:
    the Raw intel report and exports must retain them. Raw intel displays the
    attribution sample. The clipboard and exports carry the block summary and
    count. Bulk Check and the floating button use the same subnet lookup.
+   Edit the input or prefix while a block request is pending, then run a new
+   check. The workspace disconnects its check port when the input changes or
+   its tab closes. That stops queued and unshared in-flight provider requests.
+   A request shared with another consumer can finish for that consumer.
+   Verify that changing a provider key fetches a fresh result for the same
+   target and that switching an IPinfo Lite token to a Core token probes the
+   new token's supported endpoint.
    Network result cards must remain one per row at every viewport width so their
    full calculator and intelligence details have enough horizontal space. Each
    information icon must expose only the styled tooltip (hover and keyboard
@@ -486,6 +493,11 @@ Run this matrix on all three browsers before a release:
     kinds are imported from the single source row. Seed the old two-list storage
     shape before an update and confirm every custom URL and both built-in caches
     remain available after automatic migration.
+    Add a GitHub README with language-labelled Markdown fences and a relative
+    link to a query file. Verify `<parameter>` quoting, fixed query values and
+    the warning when one block or link is invalid. Add a plain-text query with
+    one technology selected. Edit a linked query and verify that the source's
+    automatic-acceptance preference still controls the update.
     Test a private source at its final raw HTTPS URL. Catalogue credentials
     are scoped to that origin, so an external include and its child packs must
     load without the token. Authenticated redirects are rejected.

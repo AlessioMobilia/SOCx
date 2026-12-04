@@ -72,12 +72,10 @@ settings backups, exports, extension messaging and generated manifests.
   [Glob advisory](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)
   [Minimatch glob advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249)
   [Minimatch literal matching advisory](https://github.com/advisories/GHSA-c859-jr93-m5j4)
-- Introduce incremental results and request cancellation for larger subnet
-  batches. Editing the input currently invalidates the response in the UI,
-  while the background request may continue to use provider quota.
+- The follow-up adds cancellation on input edits and tab close. Incremental
+  progress for larger subnet batches remains a separate improvement.
 - Evaluate optional host permissions for user-configured query sources and
   intentional activation of page-wide selection tools. This changes browser
   permission prompts and needs an explicit compatibility review.
-- Scope provider cache entries to the active credential configuration so key
-  changes take effect immediately. The current short-lived response cache is
-  keyed by provider, target and lookup mode.
+- The follow-up scopes provider cache entries to the credential used for
+  each lookup, including the remembered IPinfo Lite fallback.

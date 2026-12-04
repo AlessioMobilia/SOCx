@@ -256,9 +256,12 @@ how an MSSP filters its catalogue down to one customer.
 
 ### Adding your own queries
 
-The Query packs settings expose all three authoring paths in one place:
+The Query packs settings expose these authoring paths in one place:
 
 - import a `.json` query pack from a local file;
+- link a Markdown collection, a GitHub repository README, or a query file
+  such as `.kql` or `.spl`. Use `<parameter>` for an editable literal or write
+  fixed values directly in the query;
 - paste a GitHub, GitLab (including self-hosted), gist or internal URL, over
   HTTPS or over the plain HTTP many internal servers still use — a clear-text
   source is marked **not encrypted** in the settings;
@@ -392,10 +395,9 @@ its queries can be read and rewritten in transit. A catalogue index is authorita
 for its `verified` attestation: packs may omit the duplicate field, but an
 explicit pack value that contradicts the index is rejected.
 
-Writing your own pack files is documented in
-[**Writing SOCx query pack JSON files**](docs/QUERY_PACK_FORMAT.md) — the
-complete field reference, the template placeholder and filter syntax, the
-dialect table, index catalogues, validation rules and worked examples.
+The [authoring guide](docs/QUERY_PACK_FORMAT.md) covers readable query
+collections, JSON packs, placeholders, supported dialects and catalogue
+indexes.
 
 Further format documentation lives in the pack repository:
 [schema](https://github.com/AlessioMobilia/socx-query-packs/blob/main/docs/SCHEMA.md),

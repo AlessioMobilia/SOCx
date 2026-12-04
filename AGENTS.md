@@ -75,3 +75,16 @@
 - Trattare i dati dei provider come testo nei tooltip e nei CSV. Associare il
   token del catalogo all'origine configurata e rifiutare i redirect autenticati.
 - Controlli, rischi residui e proposte in `docs/CODE_REVIEW_2026-12-04.md`.
+
+## Raccolte di query e controlli annullabili
+
+- Supportare raccolte Markdown e file di query testuali accanto ai pack JSON.
+  Segnalare le singole voci illeggibili, conservare il pin del catalogo e
+  mantenere la validazione stretta dei pack JSON. Formato e compatibilità in
+  `docs/QUERY_PACK_FORMAT.md`.
+- I parametri `<nome>` applicano il quoting del dialetto. `<nome|raw>` è
+  esplicito per valori che devono essere inseriti come sintassi della query.
+- Disconnettere il controllo subnet quando cambia l'input o si chiude la
+  scheda. Interrompere la richiesta al provider quando l'ultimo consumatore
+  annulla. Includere la credenziale nell'identità della cache e salvare solo
+  il digest, senza includere la chiave in chiaro nei nomi delle voci.

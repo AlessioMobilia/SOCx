@@ -1,15 +1,14 @@
-# Writing SOCx query pack JSON files
+# Writing SOCx query collections and packs
 
 A **query pack** is a small JSON file that teaches SOCx how to turn a list of
 indicators into a query for one platform — Defender XDR, Splunk, Google SecOps,
 Elastic, QRadar, grep — and how to carry indicator‑free hunting queries next to
-them.
+them. Markdown and plain query files produce packs for the same query workspace
+and palette.
 
-Packs are pure data. They never contain code: quoting, escaping, list building,
-chunking and length limits are decided by the **dialect** implemented inside the
-extension, so a template author writes plain query text and cannot get the
-escaping wrong. Anything a pack declares that the extension does not understand
-is dropped at parse time.
+Packs provide query text and metadata. The extension's **dialect** determines
+quoting and escaping for substituted literals, list building, chunking and
+length limits.
 
 This document is the authoritative, code‑derived reference for the file format.
 The implementation lives in:
@@ -18,10 +17,13 @@ The implementation lives in:
 - [`src/utility/query/render.ts`](../src/utility/query/render.ts) — the rendering engine
 - [`src/utility/query/dialects.json`](../src/utility/query/dialects.json) — the bundled query languages
 - [`src/utility/query/registry.ts`](../src/utility/query/registry.ts) — how sources and indexes are fetched
+- [`src/utility/query/readablePacks.ts`](../src/utility/query/readablePacks.ts) — Markdown and query-file import
 
 ---
 
 ## Table of contents
+
+[Markdown and plain query files](#markdown-and-plain-query-files)
 
 1. [The three file types](#1-the-three-file-types)
 2. [Quick start](#2-quick-start)
@@ -40,6 +42,76 @@ The implementation lives in:
 15. [Testing a pack before you publish it](#15-testing-a-pack-before-you-publish-it)
 16. [Worked examples](#16-worked-examples)
 17. [Common mistakes](#17-common-mistakes)
+
+---
+
+## Markdown and plain query files
+
+Paste a link in **Options → Query packs → Add source**. A GitHub repository
+URL opens `README.md` on its default branch. For another entry point, paste
+the Markdown file link itself. Use headings for query names and code fences
+labelled with a supported language such as `kql`, `spl`, `esql` or `sql`.
+A Markdown index can also link to query files and Markdown collections.
+
+````markdown
+# Sign-in investigation
+
+## Recent sign-ins for an account
+
+```kql
+SigninLogs
+| where TimeGenerated > ago(24h)
+| where UserPrincipalName == <account>
+| take 50
+```
+
+[More sign-in queries](sign-ins.md)
+[Recent failures](recent-failures.kql)
+````
+
+- `<account>` creates a form field and quotes its value with the dialect's
+  literal syntax. An existing pair of quotes immediately around the marker is
+  replaced by the dialect's quoted value. `<duration|raw>` inserts query syntax,
+  such as `24h`, as entered. Write fixed values directly in the query.
+  Write `\<account>` to keep the angle-bracket text literally.
+- Direct `.kql`, `.spl` and other recognized extensions import one query per
+  file. A `.txt` file or an unlabelled Markdown fence needs exactly one
+  technology selected in the source settings. Other code blocks are ignored.
+- The importer follows relative links to recognized files on the same origin.
+  On raw GitHub URLs, links stay in the same repository and ref. Visits are
+  deduplicated and limited to 60 files and four levels. A readable file can
+  contain up to 200 query blocks. Repository URLs use the README as an index
+  and do not enumerate repository directories.
+- Empty or invalid blocks and missing linked files are skipped with an import
+  warning. SOCx validates the template and its parameters. Query syntax and
+  product-specific tables are checked by the target console. If a refresh
+  yields no usable queries, the previous cache remains available. The
+  automatic update setting and content pin apply to the root and linked files.
+- Readable sources create standard hunting queries with optional form
+  parameters. Keep JSON packs for automatic IOC bindings, custom facets,
+  verification flags or console links. Existing JSON catalogues can point to
+  readable sources through `includes`.
+
+### Options for existing repositories
+
+| Approach | Benefits | Trade-off |
+| --- | --- | --- |
+| Markdown and direct query files | People read and edit the same material SOCx imports. File links also work for collections authored without SOCx. | A repository-wide import needs a README or Markdown index that links to its queries. |
+| Generate JSON in repository CI | Authors can edit readable files while consumers keep using the JSON catalogue, including older SOCx versions. | Maintainers need a generator, a workflow and a way to review or publish the generated files. |
+| Recursive repository scan | Finds queries even when the README has no file links. | Needs repository-provider API and authentication conventions, and needs rules to distinguish production queries from documentation and test fixtures. |
+| Vendor-format adapters | Can preserve metadata such as data sources, prerequisites and rule identifiers. | Each format and vendor needs its own validation and version tracking. Query dependencies still need to be installed in the target console. |
+
+A direct `.kql` file from Sentinel-Queries works as a source. The Microsoft
+Defender Markdown example below has an unlabelled code fence, so select KQL
+when adding it. Current Azure Sentinel hunting rules and Splunk Security Content use
+YAML, so they need a format adapter or an export of their query text. Elastic
+publishes both TOML and Markdown. Use eligible Markdown files with a supported
+dialect, or add an adapter to preserve their rule metadata.
+[Sentinel-Queries KQL example](https://github.com/reprise99/Sentinel-Queries/blob/main/Functions/Function-UserLogins.kql)
+[Microsoft Defender Markdown example](https://github.com/microsoft/Microsoft-365-Defender-Hunting-Queries/blob/master/General%20queries/Device%20Count%20by%20DNS%20Suffix.md)
+[Azure Sentinel hunting format](https://learn.microsoft.com/en-us/azure/sentinel/sentinel-hunting-rules-creation)
+[Splunk Security Content format](https://github.com/splunk/security_content/wiki/3.-Content-Structure-and-Versioning)
+[Elastic Hunting](https://github.com/elastic/detection-rules/tree/main/hunting)
 
 ---
 
@@ -71,7 +143,7 @@ A pack file can be consumed in three ways:
 > offers it. No other scheme is accepted — `file:`, `ftp:` and the rest are
 > refused.
 
-All files must be plain JSON. The `jsonc` snippets below use comments only for
+Files that declare a schema must be plain JSON. The `jsonc` snippets below use comments only for
 explanation — real files must not contain them.
 
 ---
@@ -307,6 +379,7 @@ Applied to the built value, in the order written.
 | `base64`          | Standard base64 of the UTF‑8 bytes.                                                                                                                               |
 | `upper` / `lower` | Case conversion.                                                                                                                                                  |
 | `gzip_base64url`  | **Pass‑through in the synchronous renderer.** Reserved for `open` URLs that need a compressed payload; the value is left untouched so the preview stays readable. |
+| `quote`           | Quotes and escapes one value using the selected dialect. Readable-pack parameters use this filter by default. |
 
 Unknown filter names are a validation error.
 
