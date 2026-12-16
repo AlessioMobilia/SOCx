@@ -107,3 +107,8 @@
 - Conservare anche `maxItems`, `labels`, `mitre` e `reference` dei template
   JSON durante importazione e ricostruzione dei pack personali. Verificare
   il round trip in `src/utility/query/userImport.test.ts`.
+
+## Rilascio 1.8.0
+
+- Per questa versione usare GitHub Actions con il tag `v1.8.0` per Chrome,
+  Edge e Firefox. Distinguere l'esito dei job dall'approvazione degli store.

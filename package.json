@@ -1,7 +1,7 @@
 {
   "name": "so-cx",
   "displayName": "SOCx",
-  "version": "1.7.4",
+  "version": "1.8.0",
   "packageManager": "pnpm@11.19.0",
   "engines": {
     "node": ">=20"
