@@ -56,6 +56,10 @@ A Markdown index can also link to query files and Markdown collections.
 Use **Add to My queries** in the same settings to save a named query directly
 or import a local Markdown, text, query-language, or JSON file. Local imports
 append to the personal library and retain the description and parameters.
+JSON imports also preserve each template's IOC batch limit (`maxItems`),
+facet labels, MITRE IDs and reference link. To recover these fields for
+previously imported templates, import the original JSON again. This adds
+new entries and leaves existing copies unchanged.
 Use a source URL to import a Markdown collection whose files are linked.
 
 ````markdown

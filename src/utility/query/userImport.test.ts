@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { buildPack } from "./builder"
 import {
   addPersonalQuery,
   importPersonalQueryFile,
@@ -23,6 +24,27 @@ const pack = {
 }
 
 describe("custom query file import", () => {
+  it("retains template limits and metadata after saving and rebuilding a JSON pack", () => {
+    const metadata = {
+      maxItems: 2,
+      labels: { platform: ["Windows"] },
+      reference: "https://example.org/network",
+      mitre: ["T1071"]
+    }
+    const input = {
+      ...pack,
+      templates: [{ ...pack.templates[0], ...metadata }]
+    }
+    const result = importUserPackText(JSON.stringify(input), [])
+    expect(result.errors).toEqual([])
+    const saved = JSON.parse(JSON.stringify(result.templates))
+    const rebuilt = buildPack(saved, "ioc", { id: pack.id, name: pack.name })
+    expect(rebuilt).toMatchObject({
+      ok: true,
+      pack: { templates: [metadata] }
+    })
+  })
+
   it("imports a valid pack into the personal library", () => {
     const result = importUserPackText(JSON.stringify(pack), [])
     expect(result.errors).toEqual([])

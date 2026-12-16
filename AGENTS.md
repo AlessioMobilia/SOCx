@@ -104,3 +104,6 @@
   Il Query workspace apre il modulo e continua a mostrare le query salvate.
 - Le aggiunte sono serializzate nel background e preservano le voci esistenti,
   compresi binding IOC e variabili dei pack JSON già in libreria.
+- Conservare anche `maxItems`, `labels`, `mitre` e `reference` dei template
+  JSON durante importazione e ricostruzione dei pack personali. Verificare
+  il round trip in `src/utility/query/userImport.test.ts`.

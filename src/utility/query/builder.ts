@@ -3,30 +3,19 @@
 import {
   QUERY_PACK_SCHEMA,
   validateQueryPack,
-  type BindableIocType,
   type PackKind,
   type QueryGroup,
   type QueryPack,
   type QueryTemplate,
-  type TypeBinding,
   type ValidationIssue
 } from "./packSchema"
 
 export const USER_QUERY_LIBRARY_KEY = "queryPackUserLibrary"
 
 /** One entry of the personal library, including entries saved by older builds. */
-export type UserQueryTemplate = {
-  id: string
-  name: string
-  description?: string
+export type UserQueryTemplate = Omit<QueryTemplate, "requiresIocs"> & {
   dialect: string
   kind: PackKind
-  group?: string
-  tags?: string[]
-  byType?: Partial<Record<BindableIocType, TypeBinding>>
-  body: string
-  open?: string
-  excludePrivate?: boolean
   variables?: QueryPack["variables"]
   favourite?: boolean
   createdAt: string
@@ -205,6 +194,10 @@ export const buildPack = (
     description: template.description,
     group: template.group,
     tags: template.tags,
+    labels: template.labels,
+    maxItems: template.maxItems,
+    reference: template.reference,
+    mitre: template.mitre,
     dialect: template.dialect === defaultDialect ? undefined : template.dialect,
     requiresIocs: kind === "ioc",
     byType: kind === "ioc" ? template.byType : undefined,
@@ -279,6 +272,10 @@ export const importPackIntoLibrary = (
       kind: pack.kind,
       group: template.group,
       tags: template.tags,
+      labels: template.labels,
+      maxItems: template.maxItems,
+      reference: template.reference,
+      mitre: template.mitre,
       byType: template.byType,
       body: template.body,
       open: template.open,
