@@ -104,7 +104,8 @@ SigninLogs
 - Readable sources create standard hunting queries with optional form
   parameters. Keep JSON packs for automatic IOC bindings, custom facets,
   verification flags or console links. Existing JSON catalogues can point to
-  readable sources through `includes`.
+  readable sources through `includes`. A block that uses `{{iocs}}`, `{{ioc}}`,
+  `{{field}}`, `{{table}}` or `{{op}}` is skipped with a warning.
 
 ### Options for existing repositories
 
@@ -286,7 +287,7 @@ nothing.
 | `tags`           | array   | no       | ≤ 200 strings of ≤ 500 chars. Searched.                                                   |
 | `labels`         | object  | no       | Facet values for this template only.                                                      |
 | `dialect`        | string  | no       | Overrides the pack dialect for this template.                                             |
-| `excludePrivate` | boolean | no       | Drops RFC1918 / loopback / link‑local / ULA addresses before rendering.                   |
+| `excludePrivate` | boolean | no       | Drops private, CGNAT, loopback, link‑local and ULA addresses before rendering. Only affects `IP` values. |
 | `maxItems`       | number  | no       | Chunk size override, must be > 0. Defaults to the dialect's `maxItems`, then 100.         |
 | `open`           | string  | no       | ≤ 2 000 chars. A URL template rendered next to the query ([§6.4](#64-the-open-template)). |
 | `reference`      | string  | no       | ≤ 500 chars. Documentation link; searched in deep search.                                 |
@@ -393,7 +394,7 @@ Applied to the built value, in the order written.
 | `base64`          | Standard base64 of the UTF‑8 bytes.                                                                                                                               |
 | `upper` / `lower` | Case conversion.                                                                                                                                                  |
 | `gzip_base64url`  | **Pass‑through in the synchronous renderer.** Reserved for `open` URLs that need a compressed payload; the value is left untouched so the preview stays readable. |
-| `quote`           | Quotes and escapes one value using the selected dialect. Readable-pack parameters use this filter by default. |
+| `quote`           | Quotes and escapes one value using the selected dialect; in PowerShell it doubles the single quotes. Readable-pack parameters use this filter by default. SOCx releases before 1.8 reject a JSON pack that contains it. |
 
 Unknown filter names are a validation error.
 
@@ -434,10 +435,10 @@ Write plain query text; do **not** hand‑quote or hand‑escape values.
 
   | Strategy    | Behaviour                                             |
   | ----------- | ----------------------------------------------------- |
-  | `backslash` | Backslashes doubled, the quote character escaped.     |
+  | `backslash` | Backslashes doubled, the quote character and line breaks escaped. |
   | `sql-quote` | Single quotes doubled.                                |
   | `lucene`    | Lucene reserved characters escaped.                   |
-  | `regex`     | Regex metacharacters escaped.                         |
+  | `regex`     | Regex metacharacters escaped. A quote or a line break becomes `.` (any character), so a value cannot close the string around the expression. |
   | `json`      | JSON string escaping, without the surrounding quotes. |
   | `none`      | Verbatim (NetWitness).                                |
 
@@ -504,7 +505,9 @@ A template with per-type fields is mergeable when its body contains
 
 - **exactly one** `{{field}}` placeholder, and
 - **exactly one** `{{iocs}}` or `{{ioc}}` placeholder, after it, and
-- nothing but `{{op}}` between them, and
+- nothing but `{{op}}` and brackets between them: no quote and no `/`, because a
+  list inside a string or a regex literal has a closing part that a copy would
+  lose, and
 - no line break between them, and
 - **no** `{{table}}` placeholder anywhere,
 
@@ -519,13 +522,20 @@ and when every bound type shares the same `table`.
 
 // ❌ not mergeable — two comparisons
 "body": "search {{field}} {{op}} ({{iocs}}) OR ParentField {{op}} ({{iocs}})"
+
+// ❌ not mergeable — the list is inside a string
+"body": "... | filter {{field}} ~= \"(?i){{iocs|regex}}\""
 ```
 
 Merged output for IPs and domains:
 
 ```kql
-DeviceNetworkEvents | where Timestamp > ago(7d) | where RemoteIP in~ ("203.0.113.10") or RemoteUrl has_any ("evil.test")
+DeviceNetworkEvents | where Timestamp > ago(7d) | where (RemoteIP in~ ("203.0.113.10") or RemoteUrl has_any ("evil.test"))
 ```
+
+The joined comparisons are enclosed in parentheses, so the conditions before and
+after them still apply to every type. SOCx 1.8.0 and earlier neither add the
+parentheses nor refuse a list inside a string.
 
 When a merge is asked for and refused, SOCx falls back to one query per type and
 says why — _"this template does not compare one field to one list…"_ or _"the
@@ -676,7 +686,7 @@ the template author.
 | `xql`        | Cortex XDR / XSIAM                  | `backslash` | `"`      | in-operator       | `=` / `in` / `or`     | 100      | 8000      |
 | `aql`        | IBM QRadar Ariel                    | `sql-quote` | `'`      | in-operator       | `=` / `IN` / `OR`     | 200      | 12000     |
 | `lucene`     | Lucene                              | `lucene`    | `"`      | or-expansion      | `:` / `:` / `OR`      | 300      | 6000      |
-| `es-kql`     | Kibana Query Language               | `lucene`    | `"`      | or-expansion      | `:` / `:` / `or`      | 300      | 6000      |
+| `es-kql`     | Kibana Query Language               | `backslash` | `"`      | or-expansion      | `:` / `:` / `or`      | 300      | 6000      |
 | `esql`       | ES\|QL — Elastic                    | `backslash` | `"`      | in-operator       | `==` / `IN` / `OR`    | 200      | 8000      |
 | `fortisiem`  | FortiSIEM filter                    | `backslash` | `"`      | in-operator       | `=` / `IN` / `OR`     | 100      | 5000      |
 | `trend-v1`   | Trend Vision One Search             | `lucene`    | `"`      | or-expansion      | `:` / `:` / `OR`      | 100      | 5000      |
@@ -852,6 +862,10 @@ The catalogue audit requires **zero warnings**.
 | index `includes`                             | 50 per file             |
 | files per source                             | 60                      |
 | include depth                                | 4                       |
+| size of one downloaded file                  | 4 MB                    |
+
+A source added with an `https://` address is refused when the server redirects
+it to `http://`.
 
 Anything above a string limit is dropped as if absent — which usually surfaces
 as "missing name" or "missing body" rather than as a length error.

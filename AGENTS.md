@@ -112,3 +112,20 @@
 
 - Per questa versione usare GitHub Actions con il tag `v1.8.0` per Chrome,
   Edge e Firefox. Distinguere l'esito dei job dall'approvazione degli store.
+
+## Revisione del 24 dicembre 2026
+
+- Un valore IOC non deve mai poter chiudere la stringa o la regex che lo
+  contiene: la strategia `regex` sostituisce virgolette e a capo con `.`,
+  `backslash` codifica gli a capo.
+- Nella fusione dei tipi racchiudere i confronti tra parentesi. Rifiutarla
+  quando la lista è dentro una stringa o una regex (`~= "{{iocs|regex}}"`).
+- `src/utility/query/dialects.json` e `dialects/dialects.json` di
+  `socx-query-packs` devono contenere gli stessi dialetti.
+- Nel catalogo pubblico non usare il filtro `quote`: le versioni precedenti
+  alla 1.8 rifiutano l'intero pack.
+- Gli aggiornamenti delle sorgenti di query passano dalla coda in `registry.ts`.
+  Mantenere i limiti di dimensione per download e cache.
+- Nei content script accettare solo clic reali (`event.isTrusted`) ed escludere
+  i campi password.
+- Verifiche, limiti e proposte aperte in `docs/CODE_REVIEW_2026-12-24.md`.
