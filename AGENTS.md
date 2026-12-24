@@ -111,6 +111,14 @@
 - `queryCatalog.audit.test.ts` confronta i Markdown del catalogo con i pack JSON
   pubblicati. Eseguirlo quando cambia l'importatore o il generatore.
 
+## Indici con file JSON e Markdown
+
+- In `packs` un file Markdown o di query richiede solo il percorso, anche come
+  semplice stringa: contenuto, linguaggio e tipo si leggono dal file. L'indice
+  può aggiungere solo `verified` e `labels`. Regressioni in `mixedIndex.test.ts`.
+- Il catalogo pubblico continua a elencare solo JSON: le versioni fino alla 1.9.0
+  rifiutano un indice con file Markdown descritti in `packs`.
+
 ## Aggiunta delle query personali
 
 - Usare il modulo in Options per aggiungere una query o importare un file.
@@ -152,8 +160,9 @@
 - Ogni credenziale degli store è un secret GitHub separato. Elenco e comando di
   caricamento in `docs/RELEASE.md`; non reintrodurre un unico secret JSON.
 
-## Rilascio 1.9.0
+## Rilasci 1.9.0 e 1.9.1
 
-- Usare GitHub Actions con il tag `v1.9.0` per Chrome, Edge e Firefox. La 1.8.1
+- Usare GitHub Actions con i tag `v1.9.0` e `v1.9.1` per Chrome, Edge e Firefox. La 1.8.1
   poteva essere ancora in revisione: Chrome sostituisce l'invio in sospeso, Edge
-  attende la fine della certificazione precedente.
+  attende la fine della certificazione precedente. Un nuovo tag annulla il
+  workflow ancora in corso: attendere che finisca prima di crearlo.
