@@ -129,3 +129,10 @@
 - Nei content script accettare solo clic reali (`event.isTrusted`) ed escludere
   i campi password.
 - Verifiche, limiti e proposte aperte in `docs/CODE_REVIEW_2026-12-24.md`.
+
+## Rilascio 1.8.1
+
+- Usare GitHub Actions con il tag `v1.8.1` per Chrome, Edge e Firefox.
+- La 1.8.0 è stata inviata solo a Chrome: Edge ha risposto `API Key is Invalid`
+  e Mozilla richiedeva di accettare il nuovo accordo per sviluppatori. Prima di
+  creare un tag controllare che il secret `SUBMIT_KEYS` sia aggiornato.
