@@ -100,6 +100,17 @@
   introduttivo sotto il titolo della query. Verificare che parole presenti
   solo nella descrizione siano ricercabili anche dopo l'import.
 
+## Metadati delle query Markdown
+
+- Nel Markdown è obbligatorio solo il blocco di codice con il linguaggio.
+  Parametri, tag, ATT&CK, riferimenti, id e sezioni restano facoltativi: ciò che
+  manca non deve produrre errori né avvisi.
+- La lettura è in `readableMarkdown.ts`, la costruzione dei pack in
+  `readablePacks.ts`. Mantenere le espressioni regolari lineari: i documenti
+  arrivano dalla rete. Casi limite in `readableMetadata.test.ts`.
+- `queryCatalog.audit.test.ts` confronta i Markdown del catalogo con i pack JSON
+  pubblicati. Eseguirlo quando cambia l'importatore o il generatore.
+
 ## Aggiunta delle query personali
 
 - Usare il modulo in Options per aggiungere una query o importare un file.
@@ -140,3 +151,9 @@
   creare un tag controllare che i secret siano aggiornati.
 - Ogni credenziale degli store è un secret GitHub separato. Elenco e comando di
   caricamento in `docs/RELEASE.md`; non reintrodurre un unico secret JSON.
+
+## Rilascio 1.9.0
+
+- Usare GitHub Actions con il tag `v1.9.0` per Chrome, Edge e Firefox. La 1.8.1
+  poteva essere ancora in revisione: Chrome sostituisce l'invio in sospeso, Edge
+  attende la fine della certificazione precedente.
