@@ -47,6 +47,9 @@ The implementation lives in:
 
 ## Markdown and plain query files
 
+For a practical guide with a complete example, see
+[Writing queries that people and SOCx can both read](https://github.com/AlessioMobilia/socx-query-packs/blob/main/docs/READABLE-QUERIES.md).
+
 Paste a link in **Options → Query packs → Add source**. A GitHub repository
 URL opens `README.md` on its default branch. For another entry point, paste
 the Markdown file link itself. Use headings for query names and code fences
@@ -85,6 +88,12 @@ SigninLogs
   replaced by the dialect's quoted value. `<duration|raw>` inserts query syntax,
   such as `24h`, as entered. Write fixed values directly in the query.
   Write `\<account>` to keep the angle-bracket text literally.
+- Do not place `<account>` in the middle of a longer string: the value brings its
+  own quotes. A marker that directly follows a letter or a digit is read as a
+  comparison and left unchanged.
+- Form fields start empty. Tables of parameters, ATT&CK ids and tags in the
+  document are not imported, so state the expected values in the description.
+  An empty `<duration|raw>` renders as nothing, for example `ago()`.
 - Direct `.kql`, `.spl` and other recognized extensions import one query per
   file. A `.txt` file or an unlabelled Markdown fence needs exactly one
   technology selected in the source settings. Other code blocks are ignored.

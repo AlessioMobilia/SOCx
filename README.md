@@ -256,6 +256,10 @@ how an MSSP filters its catalogue down to one customer.
 
 ### Adding your own queries
 
+[Writing queries that people and SOCx can both read](https://github.com/AlessioMobilia/socx-query-packs/blob/main/docs/READABLE-QUERIES.md)
+explains how to write a Markdown file that works as documentation and as a
+query collection.
+
 The Query packs settings expose these authoring paths in one place:
 
 - add a personal query by entering its name, language, description and text;

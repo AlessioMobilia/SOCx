@@ -81,7 +81,9 @@
 - Supportare raccolte Markdown e file di query testuali accanto ai pack JSON.
   Segnalare le singole voci illeggibili, conservare il pin del catalogo e
   mantenere la validazione stretta dei pack JSON. Formato e compatibilità in
-  `docs/QUERY_PACK_FORMAT.md`.
+  `docs/QUERY_PACK_FORMAT.md`. La guida pratica per gli autori è
+  `docs/READABLE-QUERIES.md` in `socx-query-packs`: aggiornarla quando cambia
+  l'importatore Markdown.
 - I parametri `<nome>` applicano il quoting del dialetto. `<nome|raw>` è
   esplicito per valori che devono essere inseriti come sintassi della query.
 - Disconnettere il controllo subnet quando cambia l'input o si chiude la
