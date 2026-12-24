@@ -626,6 +626,17 @@ describe("merging the indicator types into one query", () => {
 })
 
 describe("findPredicateSpan", () => {
+  it("refuses a list that sits inside a string or regex literal", () => {
+    // Repeating `{{field}} ~= "(?i){{iocs}}` would leave the string open.
+    for (const body of [
+      '{{field}} {{op}} "(?i){{iocs|regex}}"',
+      "{{field}} {{op}} '.*{{iocs|regex}}.*'",
+      "{{field}} = /(^|\\.){{iocs|regex}}$/ nocase"
+    ]) {
+      expect(findPredicateSpan(body), body).toBeNull()
+    }
+  })
+
   it("takes the comparison and the brackets that belong to it", () => {
     const body = "T\n| where {{field}} {{op}} ({{iocs}})\n| take 10"
     const span = findPredicateSpan(body)!

@@ -282,6 +282,9 @@ export const findPredicateSpan = (body: string): PredicateSpan | null => {
     (token) => token.start > field.start && token.start < list.start
   )
   if (inside.some((token) => token.name !== "op")) return null
+  // A list inside a string or a regex literal, `~= "(?i){{iocs|regex}}"`, has a
+  // closing part after it. Repeating only the opening would break the query.
+  if (/["'`/]/.test(body.slice(field.end, list.start))) return null
 
   // A comparison that opened brackets has to keep them: `in~ ({{iocs}})`.
   const opened = body.slice(field.start, list.end)
