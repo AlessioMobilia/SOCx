@@ -4,27 +4,19 @@ import {
   type QueryPack,
   type QueryTemplate
 } from "./packSchema"
+import {
+  INDICATOR_PLACEHOLDER,
+  languageId,
+  parameterId,
+  scanMarkdown,
+  slug,
+  type MarkdownDocument,
+  type ParameterDefinition
+} from "./readableMarkdown"
 
 const MAX_QUERIES = 200
 export const MAX_QUERY_CHARS = 20_000
 export const MAX_READABLE_PACK_CHARS = 512_000
-
-const LANGUAGE_ALIASES = new Map([
-  ["kusto", "kql"],
-  ["splunk", "spl"],
-  ["spl2", "spl"],
-  ["es|ql", "esql"],
-  ["es-ql", "esql"],
-  ["kibana", "es-kql"],
-  ["ps1", "powershell"],
-  ["pwsh", "powershell"],
-  ["yara-l", "yaral"]
-])
-
-const languageId = (name: string) => {
-  const lower = name.toLowerCase()
-  return LANGUAGE_ALIASES.get(lower) ?? lower
-}
 
 const getExtension = (filename: string) =>
   filename.match(/\.([^./]+)$/)?.[1]?.toLowerCase()
@@ -46,36 +38,21 @@ export const readablePackKind = (
   knownDialects: ReadonlySet<string>
 ) => readableFilenameKind(new URL(url).pathname, knownDialects)
 
-type Candidate = {
-  name: string
-  description?: string
-  dialect: string
-  body: string
-  line: number
-}
-
 type ReadablePackResult = {
   packs: QueryPack[]
   links: string[]
   warnings: string[]
 }
 
-const slug = (value: string, fallback: string) =>
-  value
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 46)
-    .replace(/-$/g, "") || fallback
-
 // A backslash keeps literal brackets. Comparisons, type arguments and named
 // regex groups have different boundaries and remain in the original query.
 const PARAMETER =
   /(?<![\w<?\\])(?:(["'])<([a-z][a-z0-9_-]{0,62})(\|raw)?>\1|<([a-z][a-z0-9_-]{0,62})(\|raw)?>(?![=>]))|\\(<[a-z][a-z0-9_-]{0,62}>)/gi
 
-export const parameterizeReadableQuery = (body: string) => {
+export const parameterizeReadableQuery = (
+  body: string,
+  define: (id: string) => ParameterDefinition | undefined = () => undefined
+) => {
   const variables: NonNullable<QueryPack["variables"]> = []
   const seen = new Set<string>()
   const text = body.replace(
@@ -83,10 +60,15 @@ export const parameterizeReadableQuery = (body: string) => {
     (_match, _quote, quotedName, quotedRaw, name, raw, literal) => {
       if (literal) return literal
       const label: string = quotedName ?? name
-      const id = label.toLowerCase().replaceAll("_", "-")
+      const id = parameterId(label)
       if (!seen.has(id)) {
         seen.add(id)
-        variables.push({ id, label })
+        const definition = define(id)
+        variables.push({
+          ...definition,
+          id,
+          label: definition?.label ?? label
+        })
       }
       return `{{var:${id}${raw || quotedRaw ? "" : "|quote"}}}`
     }
@@ -94,110 +76,39 @@ export const parameterizeReadableQuery = (body: string) => {
   return { text, variables }
 }
 
-// A readable query never receives indicators, so these would render as an empty
-// list: the query would run and quietly match nothing.
-const INDICATOR_PLACEHOLDER = /\{\{\s*(?:iocs?|field|table|op)\s*[|}]/
-
-const fencePattern = /^ {0,3}(`{3,}|~{3,})\s*([^\s]*)/
-const headingPattern = /^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/
-const linkPattern = /(?<!!)\[([^\]\n]+)\]\(\s*(?:<([^>]+)>|([^\s)]+))\s*\)/g
-const nonParagraph =
-  /^(?:[-+*]\s|\d+[.)]\s|[>|<]|\[[^\]]+\]:|!?\[[^\]]+\]\([^)]*\)$|[-*_]{3,}$)/
-
-const scanMarkdown = (
-  body: string,
-  knownDialects: ReadonlySet<string>,
-  fallbackDialect?: string
+/**
+ * Variables belong to the pack, while a Markdown query may describe its own.
+ * When two queries describe the same name differently, the second gets another
+ * id, so that each keeps its own default.
+ */
+const shareVariables = (
+  text: string,
+  variables: NonNullable<QueryPack["variables"]>,
+  shared: NonNullable<QueryPack["variables"]>
 ) => {
-  const candidates: Candidate[] = []
-  const links: string[] = []
-  const warnings: string[] = []
-  let title = ""
-  let heading = ""
-  let description = ""
-  let paragraphEnded = false
-  let fence:
-    | { marker: string; dialect?: string; start: number; description?: string }
-    | undefined
-  const lines = body.split(/\r?\n/)
-  for (const [index, line] of lines.entries()) {
-    const marker = fencePattern.exec(line)
-    if (fence) {
-      if (
-        marker &&
-        marker[1][0] === fence.marker[0] &&
-        marker[1].length >= fence.marker.length &&
-        line.trim() === marker[1]
-      ) {
-        if (fence.dialect) {
-          candidates.push({
-            name: heading || `Query at line ${fence.start + 1}`,
-            description: fence.description,
-            dialect: fence.dialect,
-            body: lines.slice(fence.start + 1, index).join("\n"),
-            line: fence.start + 1
-          })
-        }
-        fence = undefined
-        continue
-      }
-
-      // Recover at the next explicitly labelled query after a new heading.
-      // Only a recognized fence can end a malformed block this way.
-      const nextHeading = headingPattern.exec(lines[index - 1] ?? "")?.[1]
-      const nextDialect = marker && languageId(marker[2])
-      if (
-        marker &&
-        nextHeading &&
-        nextDialect &&
-        knownDialects.has(nextDialect)
-      ) {
-        if (fence.dialect)
-          warnings.push(`Line ${fence.start + 1}: unclosed query block`)
-        heading = nextHeading
-        fence = { marker: marker[1], dialect: nextDialect, start: index }
-      }
-      continue
+  const signature = ({ id: _id, label: _label, ...rest }: (typeof shared)[0]) =>
+    JSON.stringify(rest)
+  let body = text
+  const used = variables.map((variable) => {
+    let id = variable.id
+    for (let suffix = 2; ; suffix += 1) {
+      const existing = shared.find((entry) => entry.id === id)
+      if (!existing || signature(existing) === signature(variable)) break
+      id = `${variable.id.slice(0, 58)}-${suffix}`
     }
-    if (marker) {
-      const name = languageId(marker[2])
-      const dialect = marker[2] ? name : fallbackDialect
-      fence = {
-        marker: marker[1],
-        dialect: dialect && knownDialects.has(dialect) ? dialect : undefined,
-        start: index,
-        description: description || undefined
-      }
-      description = ""
-      paragraphEnded = false
-      continue
+    if (id !== variable.id) {
+      body = body.replaceAll(
+        new RegExp(`\\{\\{var:${variable.id}(?=[|}])`, "g"),
+        `{{var:${id}`
+      )
     }
-    const section = headingPattern.exec(line)?.[1]
-    if (section) {
-      heading = section
-      if (!title) title = section
-      description = ""
-      paragraphEnded = false
-    } else {
-      const trimmed = line.trim()
-      if (!trimmed || nonParagraph.test(trimmed)) {
-        paragraphEnded ||= Boolean(description)
-      } else if (!paragraphEnded && description.length < 2_000) {
-        const prose = trimmed.replace(linkPattern, "$1")
-        description = [description, prose]
-          .filter(Boolean)
-          .join(" ")
-          .slice(0, 2_000)
-      }
-    }
-    for (const match of line.matchAll(linkPattern)) {
-      links.push(match[2] ?? match[3])
-    }
-  }
-  if (fence?.dialect)
-    warnings.push(`Line ${fence.start + 1}: unclosed query block`)
-  return { title, candidates, links, warnings }
+    return { ...variable, id }
+  })
+  return { body, variables: used }
 }
+
+const lineOf = (warning: string) =>
+  Number(/^Line (\d+)/.exec(warning)?.[1] ?? Infinity)
 
 export const parseReadablePack = (
   body: string,
@@ -224,9 +135,16 @@ export const parseReadablePack = (
       warnings: ["Query file exceeds the size limit"]
     }
   }
-  const read = markdown
+  const read: MarkdownDocument = markdown
     ? scanMarkdown(body, knownDialects, fallbackDialect)
-    : { title, candidates: [], links: [], warnings: [] }
+    : {
+        title,
+        metadata: {},
+        groups: [],
+        queries: [],
+        links: [],
+        warnings: []
+      }
   if (!markdown) {
     const detected = languageId(getExtension(filename) ?? "")
     const dialect = knownDialects.has(detected) ? detected : fallbackDialect
@@ -235,10 +153,17 @@ export const parseReadablePack = (
         "Select a single technology to import a plain text query"
       )
     } else {
-      read.candidates.push({ name: title, dialect, body, line: 1 })
+      read.queries.push({
+        name: title,
+        dialect,
+        body,
+        line: 1,
+        details: {},
+        parameter: () => undefined
+      })
     }
   }
-  if (read.candidates.length > MAX_QUERIES) {
+  if (read.queries.length > MAX_QUERIES) {
     read.warnings.push(`Only the first ${MAX_QUERIES} query blocks were read`)
   }
 
@@ -250,43 +175,79 @@ export const parseReadablePack = (
     reference.username = ""
     reference.password = ""
   }
-  for (const candidate of read.candidates.slice(0, MAX_QUERIES)) {
-    const { dialect } = candidate
-    const name = candidate.name.slice(0, 160)
-    const previous = packs.get(dialect)
-    const baseId = slug(name, "query")
-    let templateId = baseId
-    for (
-      let suffix = 2;
-      previous?.templates.some((query) => query.id === templateId);
-      suffix += 1
-    ) {
-      templateId = `${baseId}-${suffix}`
+  const queries = read.queries.slice(0, MAX_QUERIES)
+  const packKey = (query: (typeof queries)[number]) =>
+    INDICATOR_PLACEHOLDER.test(query.body)
+      ? `${query.dialect}-ioc`
+      : query.dialect
+
+  // Written ids are claimed first: a generated one must never take their place.
+  const ids = new Map<string, Set<string>>()
+  const writtenIds = new Map<(typeof queries)[number], string>()
+  for (const query of queries) {
+    const taken = ids.get(packKey(query)) ?? new Set<string>()
+    ids.set(packKey(query), taken)
+    if (!query.id) continue
+    const { value, line } = query.id
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(value)) {
+      read.warnings.push(`Line ${line}: "${value}" is not a valid id`)
+    } else if (taken.has(value)) {
+      read.warnings.push(`Line ${line}: the id "${value}" is already used`)
+    } else {
+      taken.add(value)
+      writtenIds.set(query, value)
     }
-    const { text, variables } = parameterizeReadableQuery(candidate.body.trim())
-    if (!text || text.length > MAX_QUERY_CHARS) {
-      read.warnings.push(`Line ${candidate.line}: empty or oversized query`)
+  }
+
+  for (const query of queries) {
+    const { dialect, line } = query
+    const key = packKey(query)
+    const name = query.name.slice(0, 160)
+    const previous = packs.get(key)
+    const parsed = parameterizeReadableQuery(query.body.trim(), query.parameter)
+    if (!parsed.text || parsed.text.length > MAX_QUERY_CHARS) {
+      read.warnings.push(`Line ${line}: empty or oversized query`)
       continue
     }
-    if (INDICATOR_PLACEHOLDER.test(text)) {
+    const kind = key === dialect ? "standard" : "ioc"
+    if (kind === "ioc" && !query.byType) {
       read.warnings.push(
-        `Line ${candidate.line}: indicator queries need a JSON query pack`
+        `Line ${line}: add an Indicator table that names the field of each type`
       )
       continue
     }
+    const { body: text, variables } = shareVariables(
+      parsed.text,
+      parsed.variables,
+      previous?.variables ?? []
+    )
+    const taken = ids.get(key)!
+    let templateId = writtenIds.get(query)
+    if (!templateId) {
+      const baseId = slug(name, "query")
+      templateId = baseId
+      for (let suffix = 2; taken.has(templateId); suffix += 1) {
+        templateId = `${baseId}-${suffix}`
+      }
+    }
     const template: QueryTemplate = {
+      ...query.details,
       id: templateId,
       name,
-      description: candidate.description,
+      group: query.group,
+      description: query.description,
       body: text,
-      requiresIocs: false,
-      reference: reference ? reference.href : undefined
+      requiresIocs: kind === "ioc",
+      byType: query.byType,
+      reference:
+        query.details.reference ?? (reference ? reference.href : undefined)
     }
     const result = validateQueryPack(
       {
+        ...read.metadata,
         schema: QUERY_PACK_SCHEMA,
-        id: `readable-${id}-${dialect}`,
-        kind: "standard",
+        id: `readable-${id}-${key}`,
+        kind,
         name: (read.title || title || "Queries").slice(0, 120),
         dialect,
         variables,
@@ -296,12 +257,13 @@ export const parseReadablePack = (
     )
     if (!result.ok) {
       read.warnings.push(
-        `Line ${candidate.line}: ${result.errors[0]?.message ?? "invalid query"}`
+        `Line ${line}: ${result.errors[0]?.message ?? "invalid query"}`
       )
       continue
     }
+    taken.add(templateId)
     if (!previous) {
-      packs.set(dialect, result.value)
+      packs.set(key, result.value)
     } else {
       previous.templates.push(result.value.templates[0])
       const merged = new Map(
@@ -310,12 +272,25 @@ export const parseReadablePack = (
       for (const variable of result.value.variables ?? []) {
         if (!merged.has(variable.id)) merged.set(variable.id, variable)
       }
-      previous.variables = [...merged.values()]
+      previous.variables = merged.size > 0 ? [...merged.values()] : undefined
     }
+  }
+
+  // Each language gets the groups that its own queries use.
+  for (const pack of packs.values()) {
+    const used = new Set(pack.templates.map(({ group }) => group))
+    const groups = read.groups.flatMap((group) => {
+      const children = group.children?.filter((child) =>
+        used.has(`${group.id}/${child.id}`)
+      )
+      if (!children?.length && !used.has(group.id)) return []
+      return [{ ...group, children: children?.length ? children : undefined }]
+    })
+    if (groups.length > 0) pack.groups = groups
   }
   return {
     packs: [...packs.values()],
     links: read.links,
-    warnings: read.warnings
+    warnings: read.warnings.sort((a, b) => lineOf(a) - lineOf(b))
   }
 }

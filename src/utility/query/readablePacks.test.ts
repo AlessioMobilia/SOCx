@@ -37,7 +37,7 @@ describe("human-readable query collections", () => {
     ])
     expect(result.packs[0].templates.map(({ name }) => name)).toEqual(["Plain"])
     expect(result.warnings).toEqual([
-      "Line 2: indicator queries need a JSON query pack"
+      "Line 2: add an Indicator table that names the field of each type"
     ])
   })
 

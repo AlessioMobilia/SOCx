@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 
@@ -7,6 +7,7 @@ import {
   validateQueryPack,
   type BindableIocType
 } from "./packSchema"
+import { parseReadablePack } from "./readablePacks"
 import { applyIndexVerification } from "./registry"
 import { bundledDialectMap, renderTemplate } from "./render"
 
@@ -105,5 +106,76 @@ describe.runIf(Boolean(CATALOG_ROOT))("published query catalogue", () => {
         0
       )
     )
+  })
+
+  it("reads the Markdown sources like the published packs", () => {
+    const root = resolve(CATALOG_ROOT!)
+    const dialects = bundledDialectMap()
+    const plain = (value?: string) => value?.replace(/`([^`]+)`/g, "$1")
+    const index = JSON.parse(readFileSync(resolve(root, "index.json"), "utf8"))
+    let compared = 0
+    for (const { path } of index.packs) {
+      const source = path
+        .replace("packs/standard/", "queries/hunting/")
+        .replace("packs/", "queries/")
+        .replace(/json$/, "md")
+      if (!existsSync(resolve(root, source))) continue
+      const published = validateQueryPack(
+        JSON.parse(readFileSync(resolve(root, path), "utf8"))
+      ).value!
+      const read = parseReadablePack(
+        readFileSync(resolve(root, source), "utf8"),
+        {
+          filename: "source.md",
+          id: "audit",
+          knownDialects: new Set(dialects.keys())
+        }
+      )
+      expect(read.warnings, source).toEqual([])
+      const templates = read.packs.flatMap((pack) =>
+        pack.templates.map((template) => ({ pack, template }))
+      )
+      expect(templates, source).toHaveLength(published.templates.length)
+      for (const expected of published.templates) {
+        const label = `${source} ${expected.id}`
+        const { pack, template } = templates.find(
+          (entry) => entry.template.id === expected.id
+        )!
+        expect(pack.kind, label).toBe(published.kind)
+        expect(template, label).toMatchObject(
+          JSON.parse(
+            JSON.stringify({
+              name: plain(expected.name),
+              description: plain(expected.description),
+              group: expected.group,
+              tags: expected.tags,
+              mitre: expected.mitre,
+              reference: expected.reference,
+              maxItems: expected.maxItems,
+              excludePrivate: expected.excludePrivate,
+              open: expected.open,
+              byType: expected.byType
+            })
+          )
+        )
+        const indicators = Object.keys(expected.byType ?? {}).map((type) => ({
+          type: type as BindableIocType,
+          value: SAMPLE_BY_TYPE[type as BindableIocType]
+        }))
+        const texts = (
+          ownPack: Parameters<typeof renderTemplate>[0]["pack"],
+          own: Parameters<typeof renderTemplate>[0]["template"]
+        ) =>
+          renderTemplate({
+            template: own,
+            pack: ownPack,
+            dialects,
+            indicators
+          }).queries.map(({ text }) => text)
+        expect(texts(pack, template), label).toEqual(texts(published, expected))
+        compared += 1
+      }
+    }
+    expect(compared).toBeGreaterThan(0)
   })
 })

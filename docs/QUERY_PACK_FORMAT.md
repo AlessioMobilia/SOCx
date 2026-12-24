@@ -91,9 +91,9 @@ SigninLogs
 - Do not place `<account>` in the middle of a longer string: the value brings its
   own quotes. A marker that directly follows a letter or a digit is read as a
   comparison and left unchanged.
-- Form fields start empty. Tables of parameters, ATT&CK ids and tags in the
-  document are not imported, so state the expected values in the description.
-  An empty `<duration|raw>` renders as nothing, for example `ago()`.
+- Everything except the labelled code block is optional. From SOCx 1.9 a
+  document can also carry the metadata of a JSON pack, as described in
+  [Optional metadata](#optional-metadata).
 - Direct `.kql`, `.spl` and other recognized extensions import one query per
   file. A `.txt` file or an unlabelled Markdown fence needs exactly one
   technology selected in the source settings. Other code blocks are ignored.
@@ -110,11 +110,35 @@ SigninLogs
   product-specific tables are checked by the target console. If a refresh
   yields no usable queries, the previous cache remains available. The
   automatic update setting and content pin apply to the root and linked files.
-- Readable sources create standard hunting queries with optional form
-  parameters. Keep JSON packs for automatic IOC bindings, custom facets,
-  verification flags or console links. Existing JSON catalogues can point to
-  readable sources through `includes`. A block that uses `{{iocs}}`, `{{ioc}}`,
-  `{{field}}`, `{{table}}` or `{{op}}` is skipped with a warning.
+- Facet labels need a JSON pack. Existing JSON catalogues can point to readable
+  sources through `includes`.
+
+### Optional metadata
+
+| In the document | In the pack |
+| --- | --- |
+| Front matter: `vendor`, `author`, `version`, `license`, `hostnames`, `path-hint`, `console-note` | The fields of the same name and `match`. Other keys are ignored, `verified` included: only a catalogue index can attest it. |
+| `- Tags: a, b` | `tags`: separated by commas or semicolons, without duplicates, 30 at most |
+| `- ATT&CK: T1059.001` | `mitre`: every technique id on the line. A malformed id is skipped with a warning. |
+| `- Reference: https://…` | `reference`: the first web link. Without one, the address of the file. |
+| `- Private addresses: ignored`, `- Indicators per query: 50`, `- Open in console: …` | `excludePrivate`, `maxItems`, `open` |
+| `<!-- id: name -->` under the heading of the query | `id`. Otherwise it is derived from the heading. |
+| Headings above the query, with an optional `<!-- group: a/b -->` | `group`, two levels at most. The `#` title and the headings of other queries are not groups. |
+| A table whose first column is `Parameter` | `variables`: `Meaning`, `Default`, `Choices` and `Notes`, in any order and all optional |
+| A table whose first column is `Indicator` | `byType`: `Table`, `Field`, `Operator`, `Suffix` and `Note`. It is read only for a query that uses `{{iocs}}` or the related placeholders, which becomes an IOC query. |
+
+- Details may be written before or after the query, as a list or as plain lines,
+  with or without bold names. They belong to the query of their section and are
+  never inherited by the next one.
+- `Description`, `Query` (or a language name), `Parameters` and other subheadings
+  of a query are parts of it. Two language subheadings share the name and details.
+- A parameter table under a `Parameters` heading applies to the part of the
+  document that contains the heading. Beside a query it applies to that query.
+  Different definitions of one name are kept apart as `name` and `name-2`.
+- `on / off` or `true / false` in `Choices` creates a checkbox. A list needs at
+  least two entries; its first entry is the default when none is given. Rows for
+  parameters that no query uses are ignored.
+- Text inside HTML comments is not read.
 
 ### Options for existing repositories
 
