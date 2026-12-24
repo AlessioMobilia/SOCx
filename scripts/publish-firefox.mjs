@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process"
 import { pathToFileURL } from "node:url"
 
+import { readStoreCredentials } from "./store-credentials.mjs"
+
 export const buildFirefoxPublishArguments = ({
   sourceDirectory,
   sourceArchive,
@@ -27,11 +29,12 @@ export const publishFirefoxExtension = async ({
 }) => {
   const { apiKey, apiSecret } = credentials ?? {}
   if (!apiKey || !apiSecret) {
-    throw new Error("SUBMIT_KEYS.firefox must contain apiKey and apiSecret")
+    throw new Error("Firefox credentials must contain apiKey and apiSecret")
   }
 
   const childEnvironment = { ...process.env }
-  delete childEnvironment.SUBMIT_KEYS
+  delete childEnvironment.FIREFOX_API_KEY
+  delete childEnvironment.FIREFOX_API_SECRET
   childEnvironment.WEB_EXT_API_KEY = apiKey
   childEnvironment.WEB_EXT_API_SECRET = apiSecret
 
@@ -65,9 +68,8 @@ const isCli =
   process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 
 if (isCli) {
-  const submitKeys = JSON.parse(process.env.SUBMIT_KEYS || "{}")
   await publishFirefoxExtension({
-    credentials: submitKeys.firefox,
+    credentials: readStoreCredentials("firefox"),
     sourceDirectory: process.env.FIREFOX_SOURCE_DIR || "build/firefox-prod",
     sourceArchive:
       process.env.FIREFOX_SOURCE_ZIP || "dist/source_for_review.zip"

@@ -65,6 +65,8 @@ lock and is also used by the publication workflow.
   compatibility.
 - `scripts/publish-edge.mjs`: retrying and status-verified Edge publisher.
 - `scripts/publish-firefox.mjs`: current `web-ext` listed-submission publisher.
+- `scripts/store-credentials.mjs`: reads the store credentials and uploads them
+  as separate GitHub secrets.
 - `.github/workflows/submit.yml`: tag-triggered publication workflow.
 
 When adding a new Plasmo message handler, also add its name to

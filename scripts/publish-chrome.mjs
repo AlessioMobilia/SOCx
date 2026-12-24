@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises"
 import { pathToFileURL } from "node:url"
 
+import { readStoreCredentials } from "./store-credentials.mjs"
+
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 const CHROME_V1_API = "https://www.googleapis.com"
 const CHROME_V2_API = "https://chromewebstore.googleapis.com"
@@ -69,7 +71,7 @@ const publishWithV1 = async ({
   log
 }) => {
   log(
-    "::warning::Chrome publisherId is missing; using deprecated Web Store API V1. Add chrome.publisherId to SUBMIT_KEYS before 2026-10-15."
+    "::warning::Chrome publisherId is missing; using deprecated Web Store API V1. Set CHROME_PUBLISHER_ID."
   )
   const itemUrl = `${CHROME_V1_API}/chromewebstore/v1.1/items/${encodeURIComponent(credentials.extId)}`
   const uploadResponse = await fetchImpl(
@@ -214,7 +216,7 @@ export const publishChromeExtension = async ({
   const { extId, clientId, clientSecret, refreshToken } = credentials ?? {}
   if (!extId || !clientId || !clientSecret || !refreshToken) {
     throw new Error(
-      "SUBMIT_KEYS.chrome must contain extId, clientId, clientSecret, and refreshToken"
+      "Chrome credentials must contain extId, clientId, clientSecret, and refreshToken"
     )
   }
 
@@ -241,9 +243,8 @@ const isCli =
   process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 
 if (isCli) {
-  const submitKeys = JSON.parse(process.env.SUBMIT_KEYS || "{}")
   await publishChromeExtension({
-    credentials: submitKeys.chrome,
+    credentials: readStoreCredentials("chrome"),
     filePath: process.env.CHROME_ZIP || "build/chrome-mv3-prod.zip"
   })
 }

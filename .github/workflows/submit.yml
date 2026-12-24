@@ -116,7 +116,11 @@ jobs:
 
       - name: Publish latest Chrome package
         env:
-          SUBMIT_KEYS: ${{ secrets.SUBMIT_KEYS }}
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
         run: node scripts/publish-chrome.mjs
 
   publish-firefox:
@@ -147,7 +151,8 @@ jobs:
 
       - name: Publish Firefox package
         env:
-          SUBMIT_KEYS: ${{ secrets.SUBMIT_KEYS }}
+          FIREFOX_API_KEY: ${{ secrets.FIREFOX_API_KEY }}
+          FIREFOX_API_SECRET: ${{ secrets.FIREFOX_API_SECRET }}
           FIREFOX_SOURCE_DIR: build/firefox-prod
         run: node scripts/publish-firefox.mjs
 
@@ -174,7 +179,9 @@ jobs:
 
       - name: Replace Edge draft and publish latest package
         env:
-          SUBMIT_KEYS: ${{ secrets.SUBMIT_KEYS }}
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
           EDGE_NOTES: ${{ github.event.inputs.edge_notes }}
           EDGE_MAX_WAIT_MINUTES: "330"
           EDGE_RETRY_SECONDS: "30"

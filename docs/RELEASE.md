@@ -12,8 +12,8 @@ documentation before each release.
 - The existing Firefox listing receives the Manifest V2 artifact with AMO ID
   `{017bef1c-5ecb-4a2e-a111-244174e2d9d8}`.
 - `manifest.json` must be at the ZIP root.
-- Store credentials exist only in store dashboards and the GitHub
-  `SUBMIT_KEYS` secret. They must never be committed.
+- Store credentials exist only in store dashboards, in GitHub secrets and in the
+  Git-ignored `configs/bpp.keys.json`. They must never be committed.
 
 ## 1. Pre-release checks
 
@@ -159,8 +159,8 @@ and [Firefox data-collection consent](https://extensionworkshop.com/documentatio
 
 ### Local publication without GitHub Actions
 
-The same Chrome and Edge publishers can run locally with `SUBMIT_KEYS` loaded
-from the Git-ignored `configs/bpp.keys.json`. Never print this file or place its
+The same Chrome and Edge publishers can run locally with `STORE_KEYS_FILE` set
+to the Git-ignored `configs/bpp.keys.json`. Never print this file or place its
 contents in command arguments. Remove the environment variable after use.
 On Windows, run Firefox's pinned CLI directly from PowerShell with
 `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` environment variables, using
@@ -186,22 +186,46 @@ reviewer source archive together with the generated extension. Chrome and Edge
 use the store REST APIs directly so their asynchronous states can be handled
 explicitly.
 
-Create the GitHub `SUBMIT_KEYS` secret from
-`configs/bpp.keys.example.json`. Replace every `REPLACE_ME` value locally and
-store the whole JSON object as the secret; do not commit the populated file.
+### Store credentials
+
+Every value is a separate GitHub secret, so one key can be replaced without
+entering the others again. Each job receives only the secrets of its own store.
+
+| Store | Secret | Field in `bpp.keys.json` |
+|---|---|---|
+| Chrome | `CHROME_EXTENSION_ID` | `chrome.extId` |
+| Chrome | `CHROME_PUBLISHER_ID` | `chrome.publisherId` |
+| Chrome | `CHROME_CLIENT_ID` | `chrome.clientId` |
+| Chrome | `CHROME_CLIENT_SECRET` | `chrome.clientSecret` |
+| Chrome | `CHROME_REFRESH_TOKEN` | `chrome.refreshToken` |
+| Firefox | `FIREFOX_API_KEY` | `firefox.apiKey` |
+| Firefox | `FIREFOX_API_SECRET` | `firefox.apiSecret` |
+| Edge | `EDGE_PRODUCT_ID` | `edge.productId` |
+| Edge | `EDGE_CLIENT_ID` | `edge.clientId` |
+| Edge | `EDGE_API_KEY` | `edge.apiKey` |
+
+Copy `configs/bpp.keys.example.json` to `configs/bpp.keys.json`, replace the
+`REPLACE_ME` values, and upload them with the GitHub CLI signed in:
+
+```bash
+node scripts/store-credentials.mjs upload              # all of them
+node scripts/store-credentials.mjs upload edge         # one store
+node scripts/store-credentials.mjs upload edge.apiKey  # one value
+```
+
+The command prints only the secret names. Without the local file, a single
+secret can be replaced in **Settings > Secrets and variables > Actions**, or with
+`gh secret set EDGE_API_KEY`, which asks for the value without showing it.
 
 Before enabling automated publication, verify:
 
 - Chrome `publisherId`, `extId`, OAuth client ID/secret, and refresh token;
-- Firefox `extId`, API key, and API secret;
+- Firefox API key and API secret, with the current AMO agreement accepted;
 - Edge Partner Center product ID, client ID, and API key;
 - that the first store submission already exists and accepts API updates.
 
-Chrome publication uses Web Store API V2 when `chrome.publisherId` is present
-in `SUBMIT_KEYS`. Obtain it from **Publisher > Settings** in the Chrome Web
-Store Developer Dashboard. A temporary V1 fallback remains for the existing
-secret, but Google ends V1 support on 15 October 2026; update the secret before
-that date.
+Chrome publication uses Web Store API V2 and needs the publisher ID. Obtain it
+from **Publisher > Settings** in the Chrome Web Store Developer Dashboard.
 
 Edge publication does not use BPP's short polling window. The repository's
 publisher uploads to the official `/submissions/draft/package` endpoint, which

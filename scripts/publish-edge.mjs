@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises"
 import { pathToFileURL } from "node:url"
 
+import { readStoreCredentials } from "./store-credentials.mjs"
+
 const EDGE_API = "https://api.addons.microsoftedge.microsoft.com"
 const RETRYABLE_STATUS_CODES = new Set([409, 423, 429, 500, 502, 503, 504])
 
@@ -125,7 +127,7 @@ export const publishEdgeExtension = async ({
   const { productId, clientId, apiKey } = credentials ?? {}
   if (!productId || !clientId || !apiKey) {
     throw new Error(
-      "SUBMIT_KEYS.edge must contain productId, clientId, and apiKey"
+      "Edge credentials must contain productId, clientId, and apiKey"
     )
   }
 
@@ -215,9 +217,8 @@ const isCli =
   process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 
 if (isCli) {
-  const submitKeys = JSON.parse(process.env.SUBMIT_KEYS || "{}")
   await publishEdgeExtension({
-    credentials: submitKeys.edge,
+    credentials: readStoreCredentials("edge"),
     filePath: process.env.EDGE_ZIP || "build/edge-mv3-prod.zip",
     notes: process.env.EDGE_NOTES || "",
     retryMilliseconds: Number(process.env.EDGE_RETRY_SECONDS || 30) * 1000,

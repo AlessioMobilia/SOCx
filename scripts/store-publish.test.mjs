@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { publishChromeExtension } from "./publish-chrome.mjs"
 import { publishEdgeExtension } from "./publish-edge.mjs"
 import { buildFirefoxPublishArguments } from "./publish-firefox.mjs"
+import { readStoreCredentials, selectSecrets } from "./store-credentials.mjs"
 
 const temporaryDirectories = []
 
@@ -294,5 +295,47 @@ describe("store publishers", () => {
     expect(args).toContain("--channel=listed")
     expect(args).toContain("--source-dir=build/firefox-prod")
     expect(args).toContain("--upload-source-code=dist/source.zip")
+  })
+})
+
+describe("store credentials", () => {
+  const edge = { productId: "product", clientId: "client", apiKey: "key" }
+
+  it("reads one variable per value and names the missing ones", () => {
+    expect(
+      readStoreCredentials("edge", {
+        EDGE_PRODUCT_ID: "product",
+        EDGE_CLIENT_ID: "client",
+        EDGE_API_KEY: "key\n"
+      })
+    ).toEqual(edge)
+    expect(() =>
+      readStoreCredentials("edge", { EDGE_PRODUCT_ID: "product" })
+    ).toThrow("Missing store credentials: EDGE_CLIENT_ID, EDGE_API_KEY")
+  })
+
+  it("reads a local keys file when asked to", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "socx-publish-"))
+    temporaryDirectories.push(directory)
+    const file = path.join(directory, "keys.json")
+    await writeFile(file, JSON.stringify({ edge }))
+    expect(readStoreCredentials("edge", { STORE_KEYS_FILE: file })).toEqual(
+      edge
+    )
+    expect(() =>
+      readStoreCredentials("firefox", { STORE_KEYS_FILE: file })
+    ).toThrow("firefox.apiKey, firefox.apiSecret")
+  })
+
+  it("selects a single value without requiring the others", () => {
+    const keys = { edge, chrome: { extId: "REPLACE_ME" } }
+    expect(selectSecrets(keys, "edge.apiKey")).toEqual([
+      { name: "EDGE_API_KEY", value: "key" }
+    ])
+    expect(selectSecrets(keys, "edge")).toHaveLength(3)
+    expect(() => selectSecrets(keys)).toThrow("chrome.extId")
+    expect(() => selectSecrets(keys, "edge.apikey")).toThrow(
+      'Unknown credential "edge.apikey"'
+    )
   })
 })

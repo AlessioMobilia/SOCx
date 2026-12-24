@@ -135,4 +135,6 @@
 - Usare GitHub Actions con il tag `v1.8.1` per Chrome, Edge e Firefox.
 - La 1.8.0 è stata inviata solo a Chrome: Edge ha risposto `API Key is Invalid`
   e Mozilla richiedeva di accettare il nuovo accordo per sviluppatori. Prima di
-  creare un tag controllare che il secret `SUBMIT_KEYS` sia aggiornato.
+  creare un tag controllare che i secret siano aggiornati.
+- Ogni credenziale degli store è un secret GitHub separato. Elenco e comando di
+  caricamento in `docs/RELEASE.md`; non reintrodurre un unico secret JSON.
