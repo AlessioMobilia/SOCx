@@ -94,6 +94,10 @@ export const parameterizeReadableQuery = (body: string) => {
   return { text, variables }
 }
 
+// A readable query never receives indicators, so these would render as an empty
+// list: the query would run and quietly match nothing.
+const INDICATOR_PLACEHOLDER = /\{\{\s*(?:iocs?|field|table|op)\s*[|}]/
+
 const fencePattern = /^ {0,3}(`{3,}|~{3,})\s*([^\s]*)/
 const headingPattern = /^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/
 const linkPattern = /(?<!!)\[([^\]\n]+)\]\(\s*(?:<([^>]+)>|([^\s)]+))\s*\)/g
@@ -262,6 +266,12 @@ export const parseReadablePack = (
     const { text, variables } = parameterizeReadableQuery(candidate.body.trim())
     if (!text || text.length > MAX_QUERY_CHARS) {
       read.warnings.push(`Line ${candidate.line}: empty or oversized query`)
+      continue
+    }
+    if (INDICATOR_PLACEHOLDER.test(text)) {
+      read.warnings.push(
+        `Line ${candidate.line}: indicator queries need a JSON query pack`
+      )
       continue
     }
     const template: QueryTemplate = {

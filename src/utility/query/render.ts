@@ -24,7 +24,13 @@ export const bundledDialectMap = (): Map<string, QueryDialect> =>
 // ------------------------------------------------------------------ escaping
 
 const LUCENE_RESERVED = /([+\-!(){}\[\]^"~*?:\\/]|&&|\|\|)/g
-const REGEX_RESERVED = /[.*+?^${}()|[\]\\/-]/g
+const REGEX_RESERVED = /[.*+?^${}()|[\]\\/]/g
+// A rendered expression always ends up inside a string literal whose delimiter
+// belongs to the pack: '…' in a shell, "…" in KQL, `…` in UDM. No escape works
+// in all of them, and PowerShell also closes '…' on typographic quotes, so any
+// quote (or line break) is rendered as the regex for "one character".
+const REGEX_DELIMITERS = /["'`\r\n\u2018\u2019\u201a\u201b\u201c\u201d\u201e]/g
+const POWERSHELL_SINGLE_QUOTES = /['\u2018\u2019\u201a\u201b]/g
 
 export const escapeValue = (
   value: string,
@@ -37,14 +43,17 @@ export const escapeValue = (
       if (quote) {
         escaped = escaped.split(quote).join(`\\${quote}`)
       }
-      return escaped
+      // A raw line break would end the string literal, and with it the query.
+      return escaped.replace(/\r/g, "\\r").replace(/\n/g, "\\n")
     }
     case "sql-quote":
       return value.split("'").join("''")
     case "lucene":
       return value.replace(LUCENE_RESERVED, "\\$1")
     case "regex":
-      return value.replace(REGEX_RESERVED, "\\$&")
+      return value
+        .replace(REGEX_RESERVED, "\\$&")
+        .replace(REGEX_DELIMITERS, ".")
     case "json": {
       const json = JSON.stringify(value)
       return json.slice(1, -1)
@@ -59,6 +68,16 @@ const quoteValue = (value: string, dialect: QueryDialect): string => {
   const escaped = escapeValue(value, dialect.escape, dialect.quote)
   return dialect.quote ? `${dialect.quote}${escaped}${dialect.quote}` : escaped
 }
+
+/**
+ * The `quote` filter turns a parameter into a string literal. PowerShell lists
+ * are regular expressions, but its literals are not: there the value has to
+ * survive unchanged, with the closing quote doubled.
+ */
+const quoteLiteral = (value: string, dialect: QueryDialect): string =>
+  dialect.escape === "regex" && dialect.quote === "'"
+    ? `'${value.replace(POWERSHELL_SINGLE_QUOTES, "$&$&")}'`
+    : quoteValue(value, dialect)
 
 // ------------------------------------------------------------------- filters
 
@@ -194,7 +213,7 @@ const renderPlaceholder = (
     const mode = filter.split(":")[0]
     rendered =
       mode === "quote"
-        ? quoteValue(rendered, dialect)
+        ? quoteLiteral(rendered, dialect)
         : applyEncoding(rendered, mode)
   }
 
@@ -382,13 +401,11 @@ export type RenderOutcome = {
 }
 
 const PRIVATE_IPV4 =
-  /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/
+  /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/
 
 const isPrivateAddress = (value: string): boolean =>
   PRIVATE_IPV4.test(value) ||
-  value.toLowerCase().startsWith("fe80:") ||
-  value.toLowerCase().startsWith("fc") ||
-  value.toLowerCase().startsWith("fd") ||
+  /^(?:fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}):/i.test(value) ||
   value === "::1"
 
 export const renderTemplate = ({
@@ -431,9 +448,13 @@ export const renderTemplate = ({
     type: BindableIocType | undefined,
     chunk: number,
     chunks: number,
-    /** Ready made body, used when the per-type comparisons were merged. */
-    body = template.body,
-    types?: BindableIocType[]
+    /** Set when the per-type comparisons were merged into one. */
+    merged?: {
+      types: BindableIocType[]
+      before?: string
+      comparison?: string
+      after?: string
+    }
   ): RenderedQuery => {
     const context: RenderContext = {
       dialect,
@@ -443,7 +464,14 @@ export const renderTemplate = ({
       chunk,
       chunks
     }
-    const text = renderBody(body, context)
+    // The merged comparison is spliced in already rendered, so an indicator
+    // that happens to contain braces is never read as a placeholder.
+    const text =
+      merged?.comparison === undefined
+        ? renderBody(template.body, context)
+        : renderBody(merged.before ?? "", context) +
+          merged.comparison +
+          renderBody(merged.after ?? "", context)
     const openUrl = template.open
       ? renderBody(template.open, { ...context, query: text })
       : undefined
@@ -454,7 +482,7 @@ export const renderTemplate = ({
       packId: pack.id,
       dialectId,
       type,
-      types,
+      types: merged?.types,
       chunk,
       chunks,
       count: values.length,
@@ -481,7 +509,11 @@ export const renderTemplate = ({
       uncovered.add(indicator.type)
       continue
     }
-    if (template.excludePrivate && isPrivateAddress(indicator.value)) {
+    if (
+      template.excludePrivate &&
+      indicator.type === "IP" &&
+      isPrivateAddress(indicator.value)
+    ) {
       continue
     }
     const bucket = grouped.get(indicator.type) ?? []
@@ -524,8 +556,7 @@ export const renderTemplate = ({
               undefined,
               index + 1,
               chunks.length,
-              template.body,
-              types
+              { types }
             )
           )
         })
@@ -534,13 +565,6 @@ export const renderTemplate = ({
 
       const span = findPredicateSpan(template.body)!
       const separator = ` ${dialect.operators?.or ?? "OR"} `
-      // A sentinel keeps the merged comparisons out of the second pass, so a
-      // value that happens to contain braces is never read as a placeholder.
-      const SENTINEL = " socx-merged "
-      const outerBody =
-        template.body.slice(0, span.start) +
-        SENTINEL +
-        template.body.slice(span.end)
       const comparison = template.body.slice(span.start, span.end)
 
       // Chunking spans the whole selection, so one query stays one query for as
@@ -565,18 +589,16 @@ export const renderTemplate = ({
             pair.value
           ])
         }
-        const merged = [...perType.entries()]
-          .map(([type, values]) =>
-            renderBody(comparison, {
-              dialect,
-              binding: byType[type],
-              values,
-              variables: resolvedVariables,
-              chunk: index + 1,
-              chunks: chunks.length
-            })
-          )
-          .join(separator)
+        const comparisons = [...perType.entries()].map(([type, values]) =>
+          renderBody(comparison, {
+            dialect,
+            binding: byType[type],
+            values,
+            variables: resolvedVariables,
+            chunk: index + 1,
+            chunks: chunks.length
+          })
+        )
 
         const query = buildQuery(
           pairsInChunk.map((pair) => pair.value),
@@ -584,12 +606,17 @@ export const renderTemplate = ({
           undefined,
           index + 1,
           chunks.length,
-          outerBody,
-          [...perType.keys()]
+          {
+            types: [...perType.keys()],
+            before: template.body.slice(0, span.start),
+            // Without brackets an `or` would escape the filters around it.
+            comparison:
+              comparisons.length > 1
+                ? `(${comparisons.join(separator)})`
+                : comparisons[0],
+            after: template.body.slice(span.end)
+          }
         )
-        query.text = query.text.split(SENTINEL).join(merged)
-        query.openUrl = query.openUrl?.split(SENTINEL).join(merged)
-        query.overLength = query.text.length > maxLength
         queries.push(query)
       })
 

@@ -82,6 +82,22 @@ describe("escaping", () => {
     expect(escapeValue("evil.com", "regex", "")).toBe("evil\\.com")
   })
 
+  it("never lets a quote through the regex strategy", () => {
+    const quotes = "a'b\"c`d\u2019e\u201cf\ng"
+    expect(escapeValue(quotes, "regex", "")).toBe("a.b.c.d.e.f.g")
+  })
+
+  it("escapes line breaks inside backslash dialect strings", () => {
+    expect(escapeValue("a\r\nb", "backslash", '"')).toBe("a\\r\\nb")
+  })
+
+  it("uses plain string escaping for Kibana KQL phrases", () => {
+    const esKql = dialects.get("es-kql")!
+    expect(escapeValue("evil-site.com", esKql.escape, esKql.quote)).toBe(
+      "evil-site.com"
+    )
+  })
+
   it("leaves values alone when the dialect asks for none", () => {
     expect(escapeValue("1.2.3.4", "none", "")).toBe("1.2.3.4")
   })
@@ -205,6 +221,36 @@ describe("renderTemplate", () => {
     )
   })
 
+  it("only applies the private address filter to IP indicators", () => {
+    const pack = buildPack({
+      templates: [
+        {
+          id: "egress",
+          name: "Egress",
+          excludePrivate: true,
+          byType: {
+            IP: { field: "RemoteIP", op: "in~" },
+            Domain: { field: "RemoteUrl", op: "in~" }
+          },
+          body: "| where {{field}} {{op}} ({{iocs}})"
+        }
+      ]
+    })
+    const outcome = renderTemplate({
+      template: pack.templates[0],
+      pack,
+      dialects,
+      indicators: [
+        { value: "fd00::1", type: "IP" },
+        { value: "100.64.0.1", type: "IP" },
+        { value: "fda.gov", type: "Domain" }
+      ]
+    })
+    expect(outcome.queries.map((query) => query.text)).toEqual([
+      '| where RemoteUrl in~ ("fda.gov")'
+    ])
+  })
+
   it("renders an indicator free template once", () => {
     const pack = buildPack({
       kind: "standard",
@@ -295,6 +341,52 @@ describe("dialect specific list rendering", () => {
     expect(render("regex", "grep -E '{{iocs|regex}}'")).toBe(
       "grep -E '(203\\.0\\.113\\.1|203\\.0\\.113\\.2)'"
     )
+  })
+
+  it("keeps a hostile URL inside the PowerShell and shell quotes", () => {
+    const hostile = "http://x.test/'$(calc)'\u2019;a"
+    for (const [dialect, body] of [
+      ["powershell", "Select-String -Pattern '{{iocs|regex}}'"],
+      ["regex", "grep -E '{{iocs|regex}}'"]
+    ]) {
+      const pack = buildPack({
+        dialect,
+        templates: [{ id: "t", name: "T", byType: { URL: {} }, body }]
+      })
+      const { text } = renderTemplate({
+        template: pack.templates[0],
+        pack,
+        dialects,
+        indicators: [{ value: hostile, type: "URL" }]
+      }).queries[0]
+      expect(text.match(/['\u2018\u2019]/g)).toHaveLength(2)
+      const pattern = text.slice(text.indexOf("'") + 1, -1)
+      expect(new RegExp(pattern).test(hostile)).toBe(true)
+    }
+  })
+
+  it("quotes a PowerShell parameter as a literal, not as a regex", () => {
+    const pack = buildPack({
+      kind: "standard",
+      dialect: "powershell",
+      variables: [{ id: "user", label: "User", default: "j.o'neil" }],
+      templates: [
+        {
+          id: "t",
+          name: "T",
+          requiresIocs: false,
+          body: "Get-ADUser -Identity {{var:user|quote}}"
+        }
+      ]
+    })
+    expect(
+      renderTemplate({
+        template: pack.templates[0],
+        pack,
+        dialects,
+        indicators: []
+      }).queries[0].text
+    ).toBe("Get-ADUser -Identity 'j.o''neil'")
   })
 
   it("emits unquoted comma separated meta for NetWitness", () => {
@@ -389,7 +481,7 @@ describe("merging the indicator types into one query", () => {
     expect(outcome.queries).toHaveLength(1)
     const [query] = outcome.queries
     expect(query.text).toBe(
-      'DeviceNetworkEvents\n| where Timestamp > ago(7d)\n| where RemoteIP in~ ("8.8.8.8", "1.1.1.1") or RemoteUrl has_any ("evil.example")'
+      'DeviceNetworkEvents\n| where Timestamp > ago(7d)\n| where (RemoteIP in~ ("8.8.8.8", "1.1.1.1") or RemoteUrl has_any ("evil.example"))'
     )
     expect(query.types).toEqual(["IP", "Domain"])
     expect(query.count).toBe(3)
@@ -403,6 +495,36 @@ describe("merging the indicator types into one query", () => {
     ])
     const occurrences = outcome.queries[0].text.split("DeviceNetworkEvents")
     expect(occurrences).toHaveLength(2)
+  })
+
+  it("keeps the merged comparison inside the filters around it", () => {
+    const outcome = merge(
+      buildPack({
+        templates: [
+          {
+            id: "network",
+            name: "Network",
+            byType: {
+              IP: { field: "RemoteIP", op: "in~" },
+              Domain: { field: "RemoteUrl", op: "has_any" }
+            },
+            body: "T | where Action == 1 and {{field}} {{op}} ({{iocs}})",
+            open: "https://console.test/?q={{query|urlencode}}"
+          }
+        ]
+      }),
+      [
+        { value: "8.8.8.8", type: "IP" },
+        { value: "evil.example", type: "Domain" }
+      ]
+    )
+    const [query] = outcome.queries
+    expect(query.text).toBe(
+      'T | where Action == 1 and (RemoteIP in~ ("8.8.8.8") or RemoteUrl has_any ("evil.example"))'
+    )
+    expect(query.openUrl).toBe(
+      `https://console.test/?q=${encodeURIComponent(query.text)}`
+    )
   })
 
   it("still produces one query per type when asked not to merge", () => {

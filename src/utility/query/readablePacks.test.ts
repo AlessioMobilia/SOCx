@@ -24,6 +24,23 @@ const parse = (
 afterEach(() => vi.unstubAllGlobals())
 
 describe("human-readable query collections", () => {
+  it("skips queries that need indicators and says so", () => {
+    const result = parse([
+      "## Contacts",
+      fence + "kql",
+      "T | where IP in ({{iocs}})",
+      fence,
+      "## Plain",
+      fence + "kql",
+      "T | take 1",
+      fence
+    ])
+    expect(result.packs[0].templates.map(({ name }) => name)).toEqual(["Plain"])
+    expect(result.warnings).toEqual([
+      "Line 2: indicator queries need a JSON query pack"
+    ])
+  })
+
   it("indexes each Markdown query's introductory paragraph without borrowing other sections", () => {
     const {
       packs: [pack]
