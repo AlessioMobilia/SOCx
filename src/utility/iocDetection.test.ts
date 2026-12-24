@@ -20,3 +20,44 @@ describe("CVE IOC detection", () => {
     ])
   })
 })
+
+describe("indicator boundaries", () => {
+  it("recognises 32-bit AS numbers", () => {
+    expect(identifyIOC("AS396982")).toBe("ASN")
+    expect(extractIOCs("origin AS4200000001, AS1.10")).toEqual([
+      "AS4200000001",
+      "AS1.10"
+    ])
+  })
+
+  it("does not read C++ scopes as IPv6 addresses", () => {
+    expect(extractIOCs("std::vector foo::bar std::add ::")).toBeNull()
+  })
+
+  it("still extracts IPv6 addresses next to punctuation", () => {
+    expect(
+      extractIOCs(
+        "SourceIp:2001:db8::1, [2001:db8::2]:443 dst=2001:db8:0:0:0:0:0:3. ::1"
+      )
+    ).toEqual(["2001:db8::1", "2001:db8::2", "2001:db8:0:0:0:0:0:3", "::1"])
+    expect(extractIOCs("from 2001:db8::/32 today")).toEqual(["2001:db8::/32"])
+    expect(extractIOCs("::ffff:192.0.2.1")).toEqual(["::ffff:192.0.2.1"])
+  })
+
+  it("treats every non-routable address as private", () => {
+    for (const ip of [
+      "10.0.0.1",
+      "127.0.0.1",
+      "169.254.1.1",
+      "100.64.0.1",
+      "::1",
+      "fe80::1",
+      "fd12:3456::1"
+    ]) {
+      expect(identifyIOC(ip), ip).toBe("Private IP")
+    }
+    for (const ip of ["100.63.0.1", "100.128.0.1", "2001:4860:4860::8888"]) {
+      expect(identifyIOC(ip), ip).toBe("IP")
+    }
+  })
+})
