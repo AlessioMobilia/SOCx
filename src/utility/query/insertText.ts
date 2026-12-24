@@ -16,7 +16,7 @@ export type InsertResult = {
 }
 
 const EDITABLE_SELECTOR =
-  'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, [contenteditable=""], [contenteditable="true"]'
+  'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=password]), textarea, [contenteditable=""], [contenteditable="true"]'
 
 const isEditable = (element: Element | null): element is HTMLElement => {
   if (!element) return false
@@ -24,7 +24,7 @@ const isEditable = (element: Element | null): element is HTMLElement => {
   if (element instanceof HTMLInputElement) {
     return (
       !element.readOnly &&
-      !/^(checkbox|radio|button|submit|file)$/i.test(element.type)
+      !/^(checkbox|radio|button|submit|file|password)$/i.test(element.type)
     )
   }
   return (element as HTMLElement).isContentEditable === true

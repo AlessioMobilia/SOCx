@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   ApiRequestCoordinator,
   ApiRequestError,
+  selectStaleCacheKeys,
   type RequestCacheStore
 } from "./requestCoordinator"
 
@@ -31,6 +32,30 @@ const zeroIntervals = {
 } as const
 
 describe("API request coordinator", () => {
+  it("drops expired responses, then the oldest beyond the size budget", () => {
+    const entry = (storedAt: number, expiresAt: number) =>
+      JSON.stringify({ storedAt, expiresAt, value: "x".repeat(100) })
+    const size = entry(10, 99).length
+    expect(
+      selectStaleCacheKeys(
+        {
+          "api-response-cache:expired": entry(1, 5),
+          "api-response-cache:oldest": entry(10, 99),
+          "api-response-cache:newer": entry(20, 99),
+          "api-response-cache:newest": entry(30, 99),
+          "api-response-cache:broken": "{",
+          virusTotalApiKey: '"untouched"'
+        },
+        50,
+        size * 2
+      ).sort()
+    ).toEqual([
+      "api-response-cache:broken",
+      "api-response-cache:expired",
+      "api-response-cache:oldest"
+    ])
+  })
+
   it("isolates persisted responses by provider credential without storing the key", async () => {
     const cacheStore = createMemoryStore()
     const write = vi.spyOn(cacheStore, "set")

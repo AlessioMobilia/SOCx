@@ -47,6 +47,10 @@ type InFlightRequest = {
 
 const CACHE_PREFIX = "api-response-cache:"
 const MAX_CACHE_ENTRY_CHARS = 750_000
+// storage.local holds 10 MB for everything SOCx saves. Responses may use less
+// than half of it, or settings and query packs would stop being saved.
+const MAX_CACHE_TOTAL_CHARS = 4_000_000
+const WRITES_BETWEEN_PRUNES = 20
 const MAX_INLINE_RETRY_DELAY_MS = 15_000
 const DEFAULT_PROVIDER_INTERVALS: Record<ApiProvider, number> = {
   VirusTotal: 15_000,
@@ -82,9 +86,58 @@ const awaitUntilAborted = <T>(
       .finally(() => signal.removeEventListener("abort", abort))
   })
 
+/**
+ * Cached responses to drop: the expired ones, then the oldest until the rest
+ * fits. `entries` are the raw serialized values, as storage holds them.
+ */
+export const selectStaleCacheKeys = (
+  entries: Record<string, unknown>,
+  now: number,
+  maxChars = MAX_CACHE_TOTAL_CHARS
+): string[] => {
+  const stale: string[] = []
+  const live: { key: string; storedAt: number; size: number }[] = []
+  for (const [key, raw] of Object.entries(entries)) {
+    if (!key.startsWith(CACHE_PREFIX)) continue
+    const text = typeof raw === "string" ? raw : (JSON.stringify(raw) ?? "")
+    let record: Partial<CacheRecord<unknown>> | null = null
+    try {
+      record = JSON.parse(text)
+    } catch {
+      // An unreadable entry can never be served.
+    }
+    if (!record || !(Number(record.expiresAt) > now)) {
+      stale.push(key)
+    } else {
+      live.push({ key, storedAt: record.storedAt ?? 0, size: text.length })
+    }
+  }
+  let total = live.reduce((sum, entry) => sum + entry.size, 0)
+  for (const entry of live.sort((a, b) => a.storedAt - b.storedAt)) {
+    if (total <= maxChars) break
+    stale.push(entry.key)
+    total -= entry.size
+  }
+  return stale
+}
+
+const pruneCache = async (): Promise<void> => {
+  const stale = selectStaleCacheKeys(await storage.getAll(), Date.now())
+  await Promise.all(stale.map((key) => storage.remove(key)))
+}
+
+let writesUntilPrune = 0
+
 const persistentCacheStore: RequestCacheStore = {
   get: <T>(key: string) => storage.get<CacheRecord<T>>(key),
-  set: <T>(key: string, value: CacheRecord<T>) => storage.set(key, value),
+  set: async <T>(key: string, value: CacheRecord<T>) => {
+    if (writesUntilPrune <= 0) {
+      writesUntilPrune = WRITES_BETWEEN_PRUNES
+      await pruneCache()
+    }
+    writesUntilPrune -= 1
+    await storage.set(key, value)
+  },
   remove: (key: string) => storage.remove(key),
   clear: async () => {
     const all = await storage.getAll()

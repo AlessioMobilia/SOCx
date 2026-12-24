@@ -221,6 +221,13 @@ const applyBaseStyling = (
   })
 }
 
+// The buttons live in the page, which can dispatch its own clicks on them. A
+// lookup spends provider quota and opens tabs, so only a real click counts.
+const onUserClick = (button: HTMLButtonElement, onClick: () => void) =>
+  button.addEventListener("click", (event) => {
+    if (event.isTrusted) onClick()
+  })
+
 export function createButton(
   ioc: string,
   onClick: () => void
@@ -252,9 +259,7 @@ export function createButton(
 
   // evita text selection ecc. mantenendo il feeling di click
   button.addEventListener("mousedown", (event) => event.preventDefault())
-  button.addEventListener("click", () => {
-    onClick()
-  })
+  onUserClick(button, onClick)
 
   return button
 }
@@ -268,9 +273,7 @@ export function createMagicButton(
   button.id = "MagicButton_SOCx"
 
   button.addEventListener("mousedown", (event) => event.preventDefault())
-  button.addEventListener("click", () => {
-    onClick()
-  })
+  onUserClick(button, onClick)
 
   return button
 }

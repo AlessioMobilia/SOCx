@@ -67,7 +67,8 @@ export const showConfirmDialog = ({
   title,
   message,
   confirmLabel = "Continue",
-  cancelLabel = "Cancel"
+  cancelLabel = "Cancel",
+  timeoutMs
 }: ConfirmRequest): Promise<boolean> => {
   if (typeof document === "undefined" || !document.documentElement) {
     return Promise.resolve(false)
@@ -161,10 +162,17 @@ export const showConfirmDialog = ({
     const cancelButton = buildButton(cancelLabel, "ghost", dark)
     const confirmButton = buildButton(confirmLabel, "primary", dark)
 
+    // The background stops waiting at the same time: a dialog left open past
+    // that point would accept an answer nobody reads.
+    const timer = timeoutMs
+      ? setTimeout(() => close(false), timeoutMs)
+      : undefined
+
     let settled = false
     const close = (confirmed: boolean) => {
       if (settled) return
       settled = true
+      clearTimeout(timer)
       document.removeEventListener("keydown", onKeyDown, true)
       backdrop.remove()
       if (dismissActiveDialog === dismiss) {
@@ -184,7 +192,10 @@ export const showConfirmDialog = ({
     }
 
     cancelButton.addEventListener("click", () => close(false))
-    confirmButton.addEventListener("click", () => close(true))
+    // The page can dispatch a click of its own, which must not count as consent.
+    confirmButton.addEventListener("click", (event) => {
+      if (event.isTrusted) close(true)
+    })
     backdrop.addEventListener("click", (event) => {
       if (event.target === backdrop) close(false)
     })

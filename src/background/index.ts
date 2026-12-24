@@ -201,11 +201,9 @@ chrome.runtime.onStartup.addListener(() => {
 
 // Listener per click sui context menu
 contextMenuApi.onClicked.addListener((info, tab) => {
-  try {
-    handleMenuClick(info, tab)
-  } catch (e) {
-    console.error("Error in handleMenuClick:", e)
-  }
+  handleMenuClick(info, tab).catch((error) => {
+    console.error("Error in handleMenuClick:", error)
+  })
 })
 
 // Keyboard shortcuts are changed from the browser shortcuts page linked in

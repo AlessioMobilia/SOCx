@@ -8,7 +8,6 @@ import {
   formatAndCopySelection,
   formatCVEs,
   identifyIOC,
-  isPrivateIP,
   refang,
   saveIOC,
   showNotification,
@@ -72,31 +71,17 @@ export async function handleMenuClick(info: any, tab: any) {
     return
   }
 
-  const iocList = extractIOCs(selection)
-  const ioc = iocList?.[0]
-  const type = identifyIOC(ioc)
+  const iocList = extractIOCs(selection) ?? []
 
-  const copyOps: Record<string, () => void> = {
-    refangIOC: () => copyToClipboard(iocList.map(refang).join("\n")),
-    defangIOC: () => copyToClipboard(iocList.map(defang).join("\n")),
+  // These entries work on the selected text itself and need no indicator.
+  const textOps: Record<string, () => Promise<unknown>> = {
     copyCVE: () => copyToClipboard(formatCVEs(selection, false)),
     copyCVECSV: () => copyToClipboard(formatCVEs(selection, true)),
     extractText: () => formatAndCopySelection(tab.id, info.frameId)
   }
 
-  if (info.menuItemId in copyOps) {
-    console.log("Copying:", info.menuItemId)
-    copyOps[info.menuItemId]()
-    return
-  }
-
-  if (!ioc || !type) {
-    showNotification("Error", "Invalid IOC.")
-    return
-  }
-
-  if (type === "IP" && isPrivateIP(ioc)) {
-    showNotification("Private", "Private IP, skipping analysis.")
+  if (info.menuItemId in textOps) {
+    await textOps[info.menuItemId]()
     return
   }
 
@@ -111,10 +96,30 @@ export async function handleMenuClick(info: any, tab: any) {
     return
   }
 
+  const ioc = iocList[0]
+  const type = ioc ? identifyIOC(ioc) : null
+  if (!ioc || !type) {
+    showNotification("Error", "Invalid IOC.")
+    return
+  }
+
+  if (info.menuItemId === "refangIOC" || info.menuItemId === "defangIOC") {
+    const convert = info.menuItemId === "refangIOC" ? refang : defang
+    await copyToClipboard(iocList.map(convert).join("\n"))
+    return
+  }
+
   if (info.menuItemId === "AddToBulkCheck") {
-    await storage.set("bulkIOCList", uniqueStrings(iocList ?? []))
+    await storage.set("bulkIOCList", uniqueStrings(iocList))
     // Apri la pagina React (tabs/bulk-check.tsx)
     chrome.tabs.create({ url: chrome.runtime.getURL("tabs/bulk-check.html") })
+    return
+  }
+
+  // The bulk workspace reports private addresses on their own row; a direct
+  // lookup of one has nothing to show on a public service.
+  if (type === "Private IP") {
+    showNotification("Private", "Private IP, skipping analysis.")
     return
   }
 

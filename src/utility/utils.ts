@@ -259,6 +259,7 @@ const IPV6_REGEX_PARTS = [
   `${IPV6_SEGMENT}:(?::${IPV6_SEGMENT}){1,6}`,
   `:(?::${IPV6_SEGMENT}){1,7}`,
   "::",
+  `(?:${IPV6_SEGMENT}:){1,7}:`,
   `(?:${IPV6_SEGMENT}:){1,4}:${IPV4_ADDRESS}`,
   `::(?:ffff(?::0{1,4}){0,1}:){0,1}${IPV4_ADDRESS}`,
   `fe80:(?::${IPV6_SEGMENT}){0,4}%[0-9a-zA-Z]{1,}`
@@ -273,7 +274,8 @@ export const identifyIOC = (text: string): string | null => {
   const urlRegex = /https?:\/\/[^\s]+/
   const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
   const macAddressRegex = /^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$/
-  const asnRegex = /^AS\d{1,5}(?:\.\d{1,5})?$/i
+  // 32-bit AS numbers, in asplain (AS4200000001) or asdot (AS1.10) notation
+  const asnRegex = /^AS(?:\d{1,10}|\d{1,5}\.\d{1,5})$/i
   const cveRegex = /^CVE-\d{4}-\d{4,}$/i
 
   if (cveRegex.test(text.trim())) {
@@ -296,7 +298,10 @@ export const identifyIOC = (text: string): string | null => {
 
   // Check if the input is an IP (IPv4 or IPv6). Octets are range checked so
   // that values such as 999.1.2.3 are not sent to the providers.
-  if (STRICT_IPV4_REGEX.test(text) || STRICT_IPV6_REGEX.test(text)) {
+  if (
+    STRICT_IPV4_REGEX.test(text) ||
+    (STRICT_IPV6_REGEX.test(text) && text !== "::")
+  ) {
     if (isPrivateIP(text)) {
       //showNotification("Error", text + " is a Private IP");
       return "Private IP"
@@ -323,7 +328,8 @@ export const identifyIOC = (text: string): string | null => {
   return null
 }
 
-// Check if IP is private
+// Whether the address has no meaning on the public Internet: private ranges,
+// loopback, link-local and carrier-grade NAT. None of them can be looked up.
 export const isPrivateIP = (ip: string): boolean => {
   // Controlla se è un IPv4
   const isIPv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(ip)
@@ -345,6 +351,10 @@ export const isPrivateIP = (ip: string): boolean => {
     if (first === 172 && second >= 16 && second <= 31) return true
     // Classe C: 192.168.0.0 - 192.168.255.255
     if (first === 192 && second === 168) return true
+    // Loopback, link-local e CGNAT (RFC 6598)
+    if (first === 127) return true
+    if (first === 169 && second === 254) return true
+    if (first === 100 && second >= 64 && second <= 127) return true
     // Se non è privato
     return false
   }
@@ -352,9 +362,12 @@ export const isPrivateIP = (ip: string): boolean => {
   // Controlla se è un IPv6
   // Verifica se l'indirizzo è un IPv6 valido
   if (STRICT_IPV6_REGEX.test(ip)) {
-    // Controlla se l'IPv6 è privato (fc00::/7)
-    const prefix = ip.substring(0, 2).toLowerCase()
-    return prefix === "fc" || prefix === "fd"
+    // fc00::/7 (ULA), fe80::/10 (link-local) e loopback. Il primo gruppo deve
+    // avere quattro cifre: `fd::1` è 00fd::1, non un indirizzo ULA.
+    return (
+      /^(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/i.test(ip) ||
+      /^(?:0{1,4}:){7}0{0,3}1$|^::1$/.test(ip)
+    )
   }
 
   // Se non è né IPv4 né IPv6
@@ -426,14 +439,19 @@ const DEFANGED_DOT =
   "(?:\\[\\s*(?:\\.|dot)\\s*\\]|\\(\\s*\\.\\s*\\)|\\{\\s*\\.\\s*\\})"
 const DEFANGED_SCHEME_SEPARATOR = "(?::\\/\\/|\\[:\\]\\/\\/|\\[:\\/\\/\\])"
 
-const IOC_IPV6_REGEX = new RegExp(IPV6_REGEX_SOURCE, "gi")
+// `std::add` and `foo::bar` are code, not addresses: the match has to start and
+// end on a boundary and a bare `::` is never an indicator.
+const IOC_IPV6_REGEX = new RegExp(
+  `(?<!\\w)(?!::(?![0-9a-f]))${IPV6_REGEX_SOURCE}(?![\\w:]|\\.\\d)`,
+  "gi"
+)
 const IOC_IPV4_REGEX = new RegExp(`\\b${IPV4_ADDRESS_SOURCE}\\b`, "g")
 const IOC_IPV4_SUBNET_REGEX = new RegExp(
   `\\b${IPV4_ADDRESS_SOURCE}\\s*\\/\\s*(?:3[0-2]|[12]?\\d)\\b`,
   "gi"
 )
 const IOC_IPV6_SUBNET_REGEX = new RegExp(
-  `${IPV6_REGEX_SOURCE}\\s*\\/\\s*(?:12[0-8]|1[01]?\\d|\\d?\\d)`,
+  `(?<!\\w)${IPV6_REGEX_SOURCE}\\s*\\/\\s*(?:12[0-8]|1[01]?\\d|\\d?\\d)\\b`,
   "gi"
 )
 // Word boundaries are ASCII-only, so IDN labels rely on explicit lookarounds.
@@ -469,7 +487,7 @@ const IOC_DEFANGED_EMAIL_REGEX = new RegExp(
   "gi"
 )
 const IOC_MAC_REGEX = /\b([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})\b/g
-const IOC_ASN_REGEX = /\bAS\d{1,5}(?:\.\d{1,5})?\b/gi
+const IOC_ASN_REGEX = /\bAS(?:\d{1,5}\.\d{1,5}|\d{1,10})\b/gi
 const IOC_CVE_REGEX = /\bCVE-\d{4}-\d{4,}\b/gi
 
 const COMBINED_IOC_REGEX = new RegExp(
@@ -1468,115 +1486,6 @@ const applyConditionalFormatting = (
   }
 }
 
-// === CSV EXPORT ===
-export const convertResultsToCSV = (results: {
-  [key: string]: any
-}): string => {
-  const rows = [["IOC", "Servizio", "Tipo", "Valore"]]
-
-  for (const [ioc, result] of Object.entries(results)) {
-    const vt = result?.VirusTotal?.data?.attributes
-    const ab = result?.AbuseIPDB?.data
-    const nvd = result?.NVD
-
-    if (vt) {
-      const stats = vt.last_analysis_stats || {}
-      rows.push([ioc, "VirusTotal", "Malicious", formatValue(stats.malicious)])
-      rows.push([
-        ioc,
-        "VirusTotal",
-        "Suspicious",
-        formatValue(stats.suspicious)
-      ])
-      rows.push([ioc, "VirusTotal", "Harmless", formatValue(stats.harmless)])
-      rows.push([
-        ioc,
-        "VirusTotal",
-        "Undetected",
-        formatValue(stats.undetected)
-      ])
-      rows.push([
-        ioc,
-        "VirusTotal",
-        "Primary Name",
-        formatValue(vt.meaningful_name)
-      ])
-      rows.push([
-        ioc,
-        "VirusTotal",
-        "File Names",
-        formatValue(formatCappedValues(vt.names, 3))
-      ])
-      const [signatureStatus, signatureSigner, signatureProduct] =
-        getVirusTotalSignatureFields(vt.signature_info)
-      rows.push([ioc, "VirusTotal", "Signature Status", signatureStatus])
-      rows.push([ioc, "VirusTotal", "Signature Signer", signatureSigner])
-      rows.push([ioc, "VirusTotal", "Signature Product", signatureProduct])
-
-      const whois = vt.whois || ""
-      const creation = extractSingleFromWhois(
-        whois,
-        /Created:\s*(.+)/gi,
-        "earliest"
-      )
-      const expiry = extractSingleFromWhois(
-        whois,
-        /Expiry Date:\s*(.+)/gi,
-        "earliest"
-      )
-      const registrar = extractSingleFromWhois(
-        whois,
-        /Registrar(?: Name)?:\s*(.+)/gi,
-        "first"
-      )
-      const org = extractBestOrganization(whois)
-
-      rows.push([ioc, "VirusTotal", "WHOIS - Creation", formatValue(creation)])
-      rows.push([ioc, "VirusTotal", "WHOIS - Expiry", formatValue(expiry)])
-      rows.push([
-        ioc,
-        "VirusTotal",
-        "WHOIS - Registrar",
-        formatValue(registrar)
-      ])
-      rows.push([ioc, "VirusTotal", "WHOIS - Organization", formatValue(org)])
-    }
-
-    if (ab) {
-      rows.push([
-        ioc,
-        "AbuseIPDB",
-        "Abuse Score",
-        formatValue(ab.abuseConfidenceScore)
-      ])
-      rows.push([ioc, "AbuseIPDB", "Reports", formatValue(ab.totalReports)])
-      rows.push([
-        ioc,
-        "AbuseIPDB",
-        "Distinct Reporters",
-        formatValue(ab.numDistinctUsers)
-      ])
-      rows.push([ioc, "AbuseIPDB", "Country", formatValue(ab.countryCode)])
-      rows.push([ioc, "AbuseIPDB", "ISP", formatValue(ab.isp)])
-      rows.push([ioc, "AbuseIPDB", "Domain", formatValue(ab.domain)])
-      rows.push([
-        ioc,
-        "AbuseIPDB",
-        "Hostnames",
-        formatValue(formatCappedValues(ab.hostnames, 3))
-      ])
-    }
-
-    if (getNvdCve(nvd)) {
-      NVD_FIELDS.forEach((field, index) => {
-        rows.push([ioc, "NVD", field, getNvdExportFields(nvd)[index]])
-      })
-    }
-  }
-
-  return rows.map((row) => row.map((c) => `"${c}"`).join(",")).join("\n")
-}
-
 export const formatValue = (
   value: any,
   defaultValue: string = "N/A"
@@ -1906,10 +1815,12 @@ export const exportResultsToExcel = (results: { [key: string]: any }) => {
   )
 }
 
-export function toBase64NoPadding(str) {
-  const b64 = btoa(str)
-  return b64.replace(/=+$/, "") // remove trailing '='
-}
+/** VirusTotal URL identifier: unpadded, URL-safe base64 of the UTF-8 bytes. */
+export const toBase64UrlId = (value: string): string =>
+  btoa(unescape(encodeURIComponent(value)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "")
 
 export const extractSingleFromWhois = (
   whois: string,

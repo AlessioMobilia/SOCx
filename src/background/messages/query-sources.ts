@@ -13,7 +13,9 @@ import {
 import {
   fetchSource,
   readPackSources,
-  writePackSources
+  recordFetchOutcomes,
+  updatePackSources,
+  type FetchOutcome
 } from "../../utility/query/registry"
 
 export type QuerySourcesRequest =
@@ -44,15 +46,22 @@ const newId = (label: string): string =>
       .slice(0, 40) || "source"
   }-${Date.now().toString(36)}`
 
+const describe = (outcome: FetchOutcome) => ({
+  sourceId: outcome.sourceId,
+  status: outcome.status,
+  message: outcome.message,
+  packCount: outcome.packs?.length,
+  hash: outcome.hash
+})
+
 const handler: PlasmoMessaging.MessageHandler<
   QuerySourcesRequest,
   QuerySourcesResponse
 > = async (req, res) => {
   const body = req.body
-  let sources = await readPackSources()
 
   if (!body || body.action === "list") {
-    res.send({ sources })
+    res.send({ sources: await readPackSources() })
     return
   }
 
@@ -60,7 +69,7 @@ const handler: PlasmoMessaging.MessageHandler<
     const rewritten = toRawPackUrl(body.source.url)
     if (!isAllowedPackSourceUrl(rewritten.url)) {
       res.send({
-        sources,
+        sources: await readPackSources(),
         error: "Query pack sources must use a valid HTTP or HTTPS URL."
       })
       return
@@ -73,49 +82,26 @@ const handler: PlasmoMessaging.MessageHandler<
       autoAcceptUpdates: body.source.autoAcceptUpdates !== false,
       lastStatus: "never"
     }
-    sources = [...sources, source]
-    await writePackSources(sources)
+    await updatePackSources((sources) => [...sources, source])
 
     const outcome = await fetchSource(source, {
       acceptChange: acceptsPackUpdatesAutomatically(source)
     })
-    sources = sources.map((entry) =>
-      entry.id === source.id
-        ? {
-            ...entry,
-            lastStatus: outcome.status === "ok" ? "ok" : "error",
-            lastFetched: Date.now(),
-            pinnedHash:
-              outcome.status === "ok" ? outcome.hash : entry.pinnedHash,
-            packCount:
-              outcome.status === "ok" ? outcome.packs?.length : entry.packCount
-          }
-        : entry
-    )
-    await writePackSources(sources)
-
+    const message =
+      outcome.message ?? (rewritten.rewritten ? rewritten.reason : undefined)
     res.send({
-      sources,
-      outcomes: [
-        {
-          sourceId: source.id,
-          status: outcome.status,
-          message:
-            outcome.message ??
-            (rewritten.rewritten ? rewritten.reason : undefined),
-          packCount: outcome.packs?.length,
-          hash: outcome.hash
-        }
-      ]
+      sources: await recordFetchOutcomes([outcome]),
+      outcomes: [{ ...describe(outcome), message }]
     })
     return
   }
 
   if (body.action === "update") {
-    sources = sources.map((source) =>
-      source.id === body.id ? { ...source, ...body.patch } : source
+    const sources = await updatePackSources((current) =>
+      current.map((source) =>
+        source.id === body.id ? { ...source, ...body.patch } : source
+      )
     )
-    await writePackSources(sources)
 
     // Narrowing or widening the technology selection changes what the source
     // actually holds, so it is re-imported straight away — and the new content
@@ -128,33 +114,9 @@ const handler: PlasmoMessaging.MessageHandler<
           target.lastStatus === "changed"))
     ) {
       const outcome = await fetchSource(target, { acceptChange: true })
-      sources = sources.map((entry) =>
-        entry.id === target.id
-          ? {
-              ...entry,
-              lastFetched: Date.now(),
-              lastStatus: outcome.status === "ok" ? "ok" : "error",
-              pinnedHash:
-                outcome.status === "ok" ? outcome.hash : entry.pinnedHash,
-              packCount:
-                outcome.status === "ok"
-                  ? outcome.packs?.length
-                  : entry.packCount
-            }
-          : entry
-      )
-      await writePackSources(sources)
       res.send({
-        sources,
-        outcomes: [
-          {
-            sourceId: target.id,
-            status: outcome.status,
-            message: outcome.message,
-            packCount: outcome.packs?.length,
-            hash: outcome.hash
-          }
-        ]
+        sources: await recordFetchOutcomes([outcome]),
+        outcomes: [describe(outcome)]
       })
       return
     }
@@ -164,67 +126,43 @@ const handler: PlasmoMessaging.MessageHandler<
   }
 
   if (body.action === "remove") {
-    const target = sources.find((source) => source.id === body.id)
-    if (target?.builtIn) {
-      // Built-in rows are disabled rather than deleted, so the default
-      // catalogue can always be switched back on.
-      sources = sources.map((source) =>
-        source.id === body.id ? { ...source, enabled: false } : source
-      )
-    } else {
-      sources = sources.filter((source) => source.id !== body.id)
-    }
-    await writePackSources(sources)
+    // Built-in rows are disabled rather than deleted, so the default catalogue
+    // can always be switched back on.
+    const sources = await updatePackSources((current) =>
+      current
+        .filter((source) => source.id !== body.id || source.builtIn)
+        .map((source) =>
+          source.id === body.id ? { ...source, enabled: false } : source
+        )
+    )
     res.send({ sources })
     return
   }
 
   if (body.action === "refresh") {
+    const current = await readPackSources()
     const targets = body.id
-      ? sources.filter((source) => source.id === body.id)
-      : sources.filter((source) => source.enabled)
+      ? current.filter((source) => source.id === body.id)
+      : current.filter((source) => source.enabled)
 
-    const outcomes = []
+    const outcomes: FetchOutcome[] = []
     for (const source of targets) {
-      const outcome = await fetchSource(source, {
-        acceptChange:
-          body.acceptChange === true || acceptsPackUpdatesAutomatically(source)
-      })
-      outcomes.push({
-        sourceId: source.id,
-        status: outcome.status,
-        message: outcome.message,
-        packCount: outcome.packs?.length,
-        hash: outcome.hash
-      })
-      sources = sources.map((entry) =>
-        entry.id === source.id
-          ? {
-              ...entry,
-              lastFetched: Date.now(),
-              lastStatus:
-                outcome.status === "ok"
-                  ? "ok"
-                  : outcome.status === "changed"
-                    ? "changed"
-                    : "error",
-              // Only an accepted fetch moves the pin forward.
-              pinnedHash:
-                outcome.status === "ok" ? outcome.hash : entry.pinnedHash,
-              packCount:
-                outcome.status === "ok"
-                  ? outcome.packs?.length
-                  : entry.packCount
-            }
-          : entry
+      outcomes.push(
+        await fetchSource(source, {
+          acceptChange:
+            body.acceptChange === true ||
+            acceptsPackUpdatesAutomatically(source)
+        })
       )
     }
-    await writePackSources(sources)
-    res.send({ sources, outcomes })
+    res.send({
+      sources: await recordFetchOutcomes(outcomes),
+      outcomes: outcomes.map(describe)
+    })
     return
   }
 
-  res.send({ sources, error: "unknown action" })
+  res.send({ sources: await readPackSources(), error: "unknown action" })
 }
 
 export default handler

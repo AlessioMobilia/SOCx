@@ -287,7 +287,7 @@ if (!(window as any)._formatScriptInitialized) {
         : null
     }
 
-    if (element instanceof HTMLInputElement) {
+    if (element instanceof HTMLInputElement && element.type !== "password") {
       const { selectionStart, selectionEnd, value } = element
       if (
         selectionStart === null ||
@@ -736,7 +736,9 @@ if (!(window as any)._formatScriptInitialized) {
     const fallbackRect =
       pointerRect ?? targetRect ?? lastPointerRect ?? lastInteractionRect
 
-    const rawText = rawSelection?.toString() ?? inputSelection?.text ?? ""
+    // Firefox reports an empty page selection while text is selected inside a
+    // field, so an empty string has to fall through as well.
+    const rawText = rawSelection?.toString() || inputSelection?.text || ""
     const selectedText = asciiSafe(rawText).trim()
     if (!selectedText) {
       forgetDomSelection()
@@ -975,10 +977,14 @@ if (!(window as any)._formatScriptInitialized) {
   }
 
   // Observe DOM changes to adjust button positions
-  const observer = new MutationObserver(() => {
-    scheduleReposition()
+  const observer = new MutationObserver((records) => {
+    // Moving the buttons is itself a mutation: reacting to it would reposition
+    // them on every frame for as long as they are visible.
+    if (records.some(({ target }) => !buttonGroup?.contains(target))) {
+      scheduleReposition()
+    }
   })
-  observer.observe(document.body, {
+  observer.observe(document.documentElement, {
     childList: true,
     subtree: true,
     attributes: true,
@@ -1097,7 +1103,8 @@ if (!(window as any)._formatScriptInitialized) {
         title: message.body?.title ?? "Confirm",
         message: message.body?.message ?? "",
         confirmLabel: message.body?.confirmLabel,
-        cancelLabel: message.body?.cancelLabel
+        cancelLabel: message.body?.cancelLabel,
+        timeoutMs: message.body?.timeoutMs
       }).then((confirmed) => sendResponse({ confirmed }))
 
       return true // Keep channel open for async response

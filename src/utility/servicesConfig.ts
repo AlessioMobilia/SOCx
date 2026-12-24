@@ -1,5 +1,5 @@
 // src/utils/servicesConfig.ts
-import { toBase64NoPadding } from "./utils"
+import { toBase64UrlId } from "./utils"
 
 export const servicesConfig = {
   services: {
@@ -13,7 +13,7 @@ export const servicesConfig = {
           case "Domain":
             return `https://www.virustotal.com/gui/domain/${text}`
           case "URL":
-            return `https://www.virustotal.com/gui/url/${toBase64NoPadding(text)}`
+            return `https://www.virustotal.com/gui/url/${toBase64UrlId(text)}`
           case "Hash":
             return `https://www.virustotal.com/gui/file/${text}`
           default:
@@ -62,7 +62,7 @@ export const servicesConfig = {
     },
     AlienVault: {
       title: "Check on AlienVault",
-      supportedTypes: ["IP", "Domain"],
+      supportedTypes: ["IP", "Domain", "Hash"],
       url: (type: string, text: string) => {
         switch (type) {
           case "IP":
@@ -182,7 +182,7 @@ export const servicesConfig = {
       title: "Check on Robtex",
       supportedTypes: ["IP", "Domain"],
       url: (type: string, text: string) =>
-        `https://www.robtex.com/ip-lookup/${text}`
+        `https://www.robtex.com/${type === "Domain" ? "dns-lookup" : "ip-lookup"}/${text}`
     },
     BGPToolkit: {
       title: "Check on BGP Toolkit",

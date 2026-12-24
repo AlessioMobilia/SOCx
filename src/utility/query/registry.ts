@@ -49,6 +49,15 @@ export const QUERY_PACK_CACHE_KEY = "queryPackCache"
 
 const storage = new Storage({ area: "local" })
 
+// Every writer runs in the background, so an in-process queue is enough to keep
+// two read-modify-write cycles from overwriting each other.
+let pendingWrite: Promise<unknown> = Promise.resolve()
+const exclusively = <T>(task: () => Promise<T>): Promise<T> => {
+  const run = pendingWrite.then(task, task)
+  pendingWrite = run.catch(() => undefined)
+  return run
+}
+
 export type CachedSource = {
   sourceId: string
   fetchedAt: number
@@ -148,10 +157,51 @@ export const readPackSources = async (): Promise<PackSource[]> => {
   }
 }
 
-export const writePackSources = async (
-  sources: PackSource[]
-): Promise<void> => {
-  await storage.set(QUERY_PACK_SOURCES_KEY, sources)
+/**
+ * Changes the source list starting from what is stored now. Downloads take
+ * seconds, so a list read before one must never be written back after it: it
+ * would undo whatever the analyst changed in the meantime. Content cached for a
+ * source that is no longer listed is dropped in the same step.
+ */
+export const updatePackSources = (
+  change: (sources: PackSource[]) => PackSource[]
+): Promise<PackSource[]> =>
+  exclusively(async () => {
+    const sources = change(await readPackSources())
+    await storage.set(QUERY_PACK_SOURCES_KEY, sources)
+
+    const cache = await readCache()
+    const listed = new Set(sources.map((source) => source.id))
+    const orphans = Object.keys(cache).filter((id) => !listed.has(id))
+    if (orphans.length > 0) {
+      for (const id of orphans) delete cache[id]
+      await writeCache(cache)
+    }
+    return sources
+  })
+
+/** Stores what a download found; only an accepted one moves the pin forward. */
+export const recordFetchOutcomes = (
+  outcomes: FetchOutcome[]
+): Promise<PackSource[]> => {
+  const bySource = new Map(
+    outcomes.map((outcome) => [outcome.sourceId, outcome])
+  )
+  return updatePackSources((sources) =>
+    sources.map((source) => {
+      const outcome = bySource.get(source.id)
+      if (!outcome) return source
+      const accepted = outcome.status === "ok"
+      return {
+        ...source,
+        lastFetched: Date.now(),
+        lastStatus:
+          accepted || outcome.status === "changed" ? outcome.status : "error",
+        pinnedHash: accepted ? outcome.hash : source.pinnedHash,
+        packCount: accepted ? outcome.packs?.length : source.packCount
+      } as PackSource
+    })
+  )
 }
 
 export const readUserLibrary = async (): Promise<UserQueryTemplate[]> => {
@@ -193,6 +243,33 @@ const writeCache = async (cache: PackCache): Promise<void> => {
 
 // ------------------------------------------------------------------- fetching
 
+/** Larger than any real catalogue file, small enough to fit in storage. */
+export const MAX_SOURCE_BYTES = 4_000_000
+
+const readBoundedText = async (response: Response): Promise<string> => {
+  const tooLarge = () =>
+    new Error(`file is larger than ${MAX_SOURCE_BYTES / 1_000_000} MB`)
+  if (Number(response.headers.get("content-length")) > MAX_SOURCE_BYTES) {
+    throw tooLarge()
+  }
+  const reader = response.body?.getReader()
+  if (!reader) return response.text()
+
+  const decoder = new TextDecoder()
+  let received = 0
+  let text = ""
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) return text + decoder.decode()
+    received += value.byteLength
+    if (received > MAX_SOURCE_BYTES) {
+      await reader.cancel()
+      throw tooLarge()
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+}
+
 const fetchText = async (
   url: string,
   token?: string,
@@ -221,8 +298,11 @@ const fetchText = async (
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`)
   }
+  if (url.startsWith("https:") && response.url?.startsWith("http:")) {
+    throw new Error("the source redirects from HTTPS to plain HTTP")
+  }
   return {
-    body: await response.text(),
+    body: await readBoundedText(response),
     contentType: response.headers.get("content-type")
   }
 }
@@ -633,14 +713,16 @@ export const fetchSource = async (
       }
     }
 
-    const cache = await readCache()
-    cache[source.id] = {
-      sourceId: source.id,
-      fetchedAt: Date.now(),
-      hash,
-      packs
-    }
-    await writeCache(cache)
+    await exclusively(async () => {
+      const cache = await readCache()
+      cache[source.id] = {
+        sourceId: source.id,
+        fetchedAt: Date.now(),
+        hash,
+        packs
+      }
+      await writeCache(cache)
+    })
 
     const shownWarnings = walk.warnings.slice(0, 3)
     const extra = walk.warnings.length - shownWarnings.length
@@ -676,28 +758,7 @@ export const refreshAllSources = async (
       })
     )
   }
-  const bySource = new Map(
-    outcomes.map((outcome) => [outcome.sourceId, outcome])
-  )
-  await writePackSources(
-    sources.map((source) => {
-      const outcome = bySource.get(source.id)
-      if (!outcome) return source
-      return {
-        ...source,
-        lastFetched: Date.now(),
-        lastStatus:
-          outcome.status === "ok"
-            ? "ok"
-            : outcome.status === "changed"
-              ? "changed"
-              : "error",
-        pinnedHash: outcome.status === "ok" ? outcome.hash : source.pinnedHash,
-        packCount:
-          outcome.status === "ok" ? outcome.packs?.length : source.packCount
-      }
-    })
-  )
+  await recordFetchOutcomes(outcomes)
   return outcomes
 }
 

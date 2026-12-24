@@ -10,9 +10,11 @@ export type ConfirmRequest = {
   message: string
   confirmLabel?: string
   cancelLabel?: string
+  /** After this long without an answer the dialog closes as cancelled. */
+  timeoutMs?: number
 }
 
-export const DEFAULT_CONFIRM_TIMEOUT_MS = 4_000
+export const DEFAULT_CONFIRM_TIMEOUT_MS = 25_000
 
 export const requestTabConfirmation = (
   tabId: number | undefined,
@@ -31,12 +33,14 @@ export const requestTabConfirmation = (
       resolve(value)
     }
 
-    const timer = setTimeout(() => settle(null), timeoutMs)
+    // The dialog closes by itself at `timeoutMs`; the margin lets that answer
+    // travel back before the background gives up.
+    const timer = setTimeout(() => settle(null), timeoutMs + 1_000)
 
     try {
       chrome.tabs.sendMessage(
         tabId,
-        { name: SOCX_CONFIRM_MESSAGE, body: request },
+        { name: SOCX_CONFIRM_MESSAGE, body: { ...request, timeoutMs } },
         (response) => {
           clearTimeout(timer)
           // No content script on the page: the caller falls back to its default.
