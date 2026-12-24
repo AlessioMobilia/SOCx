@@ -792,10 +792,47 @@ An index lets one URL serve a whole catalogue.
 An entry with a missing or malformed `id`/`path` is skipped with a warning; a
 bad `kind`, a duplicate `id` or an unsafe `path` is a hard error.
 
+#### Markdown and query files
+
+From SOCx 1.9.1 an entry can point at a Markdown or query file. Only the path is
+needed, as an object or as plain text, in any folder below the index:
+
+```json
+{
+  "schema": "socx.packindex/v1",
+  "packs": [
+    {
+      "id": "acme-defender",
+      "kind": "ioc",
+      "dialect": "kql",
+      "path": "packs/windows/defender.json"
+    },
+    "hunting/windows/logon.md",
+    "queries/proxy.spl",
+    { "path": "hunting/acme/azure.md", "labels": { "customer": ["ACME"] } }
+  ]
+}
+```
+
+- The file decides names, languages, kind, tags and parameters. `id`, `kind`,
+  `name` and `dialect` in the entry are optional and do not change its content.
+- Use an object to add what only the index can know: `verified` and `labels`.
+  They apply to that file, not to the files it links.
+- `templates` is optional too. A different count gives a warning, because one
+  unreadable query in a document does not discard the others.
+- An object that names a missing file, or one without any usable query, aborts
+  the source like a broken JSON entry. For a plain path without usable queries,
+  SOCx shows a warning.
+- A plain path is the same as an entry of `includes`, so it also works for a JSON
+  pack or another index. An object for a JSON pack still needs `id` and `kind`.
+- **SOCx 1.8 and 1.9.0** ignore plain paths in `packs` and reject the whole index
+  when an object with an id names a Markdown file. If the index has to work there
+  too, list the Markdown files in `includes`.
+
 ### 13.2 `includes`
 
-`includes` points at other index files — or, for convenience, directly at pack
-files — so a catalogue can be split per customer, per platform or per squad.
+`includes` points at other index files — or, for convenience, directly at pack,
+Markdown and query files — so a catalogue can be split per customer, per platform or per squad.
 
 - Relative paths stay on the origin of the referencing index.
 - Absolute URLs are allowed but must be **HTTP or HTTPS**. An HTTPS catalogue
@@ -833,7 +870,7 @@ The index is the authority for the `verified` flag:
 
 Any of these fails the refresh and keeps the previously accepted cache:
 
-- an entry whose pack id, kind or template count does not match the file;
+- a JSON entry whose pack id, kind or template count does not match the file;
 - two files of the same catalogue declaring the same pack id;
 - an HTML response (a `blob` URL that was not rewritten);
 - a pack that fails validation;

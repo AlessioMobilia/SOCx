@@ -41,7 +41,11 @@ import {
   type LegacyPackSource,
   type PackSource
 } from "./packSources"
-import { parseReadablePack, readablePackKind } from "./readablePacks"
+import {
+  parseReadablePack,
+  readableFilenameKind,
+  readablePackKind
+} from "./readablePacks"
 import { bundledDialectMap } from "./render"
 import type { UserPackImportResult } from "./userImport"
 
@@ -316,6 +320,8 @@ type IndexWalk = {
   /** Everything fetched, in fetch order: this is what the pin hashes. */
   contentParts: string[]
   visited: Set<string>
+  /** Named by an index, which may attach labels: links must not take them. */
+  listed: Set<string>
   packs: QueryPack[]
   packIds: Set<string>
   warnings: string[]
@@ -421,6 +427,9 @@ export const fetchSource = async (
     )
   }
 
+  const isReadable = (path: string) =>
+    Boolean(readableFilenameKind(path, knownDialects))
+
   const fallbackDialect =
     source.dialects?.length === 1 ? source.dialects[0] : undefined
   const walkReadable = async (
@@ -428,7 +437,8 @@ export const fetchSource = async (
     body: string,
     depth: number,
     walk: IndexWalk,
-    facets: (QueryFacet[] | undefined)[]
+    facets: (QueryFacet[] | undefined)[],
+    entry?: PackIndexEntry
   ): Promise<void> => {
     const path = new URL(fileUrl).pathname.split("/").pop() ?? ""
     const { packs, links, warnings } = parseReadablePack(body, {
@@ -439,9 +449,29 @@ export const fetchSource = async (
       fallbackDialect
     })
     walk.warnings.push(...warnings.map((warning) => `${path}: ${warning}`))
+    if (entry) {
+      if (packs.length === 0) {
+        throw new Error(
+          `${entry.path}: ${warnings[0] ?? "no supported query found"}`
+        )
+      }
+      const count = packs.reduce(
+        (total, pack) => total + pack.templates.length,
+        0
+      )
+      if (entry.templates !== undefined && entry.templates !== count) {
+        walk.warnings.push(
+          `${path}: the index expects ${entry.templates} queries, the file has ${count} usable`
+        )
+      }
+    }
     for (const pack of packs) {
       if (!isSelectedDialect(source, pack.dialect)) continue
-      walk.packs.push({ ...pack, facets: mergeFacets(...facets) })
+      walk.packs.push(
+        entry
+          ? applyIndexMetadata(entry, undefined, pack, facets)
+          : { ...pack, facets: mergeFacets(...facets) }
+      )
     }
 
     for (const link of links) {
@@ -461,7 +491,9 @@ export const fetchSource = async (
         continue
       target.hash = ""
       if (!readablePackKind(target.href, knownDialects)) continue
-      if (walk.visited.has(target.href)) continue
+      if (walk.visited.has(target.href) || walk.listed.has(target.href)) {
+        continue
+      }
       if (depth >= MAX_INDEX_DEPTH || walk.files >= MAX_INDEX_FILES) {
         walk.warnings.push(`${path}: linked query file limit reached`)
         break
@@ -494,11 +526,15 @@ export const fetchSource = async (
     walk: IndexWalk
   ): Promise<void> => {
     const facetChain = [index.facets, ...inheritedFacets]
+    for (const { path } of index.packs) {
+      walk.listed.add(resolvePackUrl(indexUrl, path))
+    }
 
     for (const entry of index.packs) {
-      // The index names the language of every file, so an unselected technology
-      // is never downloaded in the first place.
-      if (!isSelectedDialect(walk.source, entry.dialect)) continue
+      // The index names the language of every JSON file, so an unselected
+      // technology is never downloaded. A readable file names its own.
+      const readable = isReadable(entry.path)
+      if (!readable && !isSelectedDialect(walk.source, entry.dialect)) continue
       if (walk.files >= MAX_INDEX_FILES) {
         throw new Error(
           `catalogue is larger than ${MAX_INDEX_FILES} files; split it into separate sources`
@@ -513,7 +549,19 @@ export const fetchSource = async (
       if (looksLikeHtmlResponse(packBody.body, packBody.contentType)) {
         throw new Error(`${entry.id} returned HTML instead of JSON`)
       }
-      const rawPack = JSON.parse(packBody.body)
+      const rawPack = parseSourceJson(packBody.body, readable)
+      if (!rawPack) {
+        walk.contentParts.push(`readable:${packUrl}\n${packBody.body}`)
+        await walkReadable(
+          packUrl,
+          packBody.body,
+          depth,
+          walk,
+          facetChain,
+          entry
+        )
+        continue
+      }
       const pack = validateQueryPack(rawPack, { knownDialects })
       if (!pack.ok) {
         throw new Error(
@@ -573,6 +621,7 @@ export const fetchSource = async (
       const readable = Boolean(readablePackKind(includedUrl, knownDialects))
       const parsedInclude = parseSourceJson(included.body, readable)
       if (readable && !parsedInclude) {
+        const before = walk.packs.length
         await walkReadable(
           includedUrl,
           included.body,
@@ -580,17 +629,21 @@ export const fetchSource = async (
           walk,
           facetChain
         )
+        if (walk.packs.length === before) {
+          walk.warnings.push(`${reference}: no query was imported`)
+        }
         continue
       }
 
       // An include may name another index or, for convenience, a pack file.
       if (parsedInclude?.schema === PACK_INDEX_SCHEMA) {
-        const nested = validatePackIndex(parsedInclude)
+        const nested = validatePackIndex(parsedInclude, { isReadable })
         if (!nested.ok) {
           throw new Error(
             `${reference}: ${nested.errors[0]?.message ?? "invalid index"}`
           )
         }
+        walk.warnings.push(...nested.warnings.map(({ message }) => message))
         await walkIndex(includedUrl, nested.value, facetChain, depth + 1, walk)
         continue
       }
@@ -633,6 +686,7 @@ export const fetchSource = async (
       source,
       contentParts,
       visited: new Set([url]),
+      listed: new Set<string>(),
       packs,
       packIds: new Set<string>(),
       warnings: [],
@@ -644,7 +698,7 @@ export const fetchSource = async (
     if (readable && !parsed) {
       await walkReadable(url, body, 0, walk, [])
     } else if (parsed?.schema === PACK_INDEX_SCHEMA) {
-      const index = validatePackIndex(parsed)
+      const index = validatePackIndex(parsed, { isReadable })
       if (!index.ok) {
         return {
           sourceId: source.id,
@@ -653,6 +707,7 @@ export const fetchSource = async (
         }
       }
 
+      walk.warnings.push(...index.warnings.map(({ message }) => message))
       try {
         await walkIndex(url, index.value, [], 0, walk)
       } catch (error) {

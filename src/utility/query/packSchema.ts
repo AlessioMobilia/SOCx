@@ -739,7 +739,11 @@ export const validateQueryPack = (
 }
 
 export const validatePackIndex = (
-  input: unknown
+  input: unknown,
+  options: {
+    /** Files that describe themselves, so their entry only needs a path. */
+    isReadable?: (path: string) => boolean
+  } = {}
 ): ValidationResult<PackIndex> => {
   const errors: ValidationIssue[] = []
   const warnings: ValidationIssue[] = []
@@ -761,36 +765,40 @@ export const validatePackIndex = (
   // An index may carry packs, other indexes, or both: a catalogue split across
   // several files often has a root that only points at its parts.
   const includes: string[] = []
-  if (Array.isArray(input.includes)) {
-    input.includes.slice(0, MAX_INDEX_INCLUDES).forEach((raw, index) => {
-      const reference = asString(raw, 500)?.trim()
-      if (!reference) {
-        warnings.push({
-          path: `$.includes[${index}]`,
-          message: "entry skipped: not a string"
-        })
-        return
-      }
-      // `//host/file.json` is not a relative path: it inherits the scheme and
-      // silently changes host, so it is refused here rather than left to the
-      // origin check at fetch time.
-      if (reference.includes("..") || reference.startsWith("//")) {
-        errors.push({
-          path: `$.includes[${index}]`,
-          message: `unsafe index path "${reference}"`
-        })
-        return
-      }
-      if (/^[a-z]+:/i.test(reference) && !/^https?:\/\//i.test(reference)) {
-        errors.push({
-          path: `$.includes[${index}]`,
-          message: "an included index must be a relative path or an HTTP(S) URL"
-        })
-        return
-      }
-      if (!includes.includes(reference)) includes.push(reference)
-    })
-  }
+  const references: { raw: unknown; path: string }[] = [
+    ...(Array.isArray(input.includes) ? input.includes : [])
+      .slice(0, MAX_INDEX_INCLUDES)
+      .map((raw, index) => ({ raw, path: `$.includes[${index}]` })),
+    // A bare path among the packs says no more than an include does.
+    ...(Array.isArray(input.packs) ? input.packs : [])
+      .map((raw, index) => ({ raw, path: `$.packs[${index}]` }))
+      .filter(({ raw }) => typeof raw === "string")
+  ]
+  references.forEach(({ raw, path }) => {
+    const reference = asString(raw, 500)?.trim()
+    if (!reference) {
+      warnings.push({ path, message: "entry skipped: not a string" })
+      return
+    }
+    // `//host/file.json` is not a relative path: it inherits the scheme and
+    // silently changes host, so it is refused here rather than left to the
+    // origin check at fetch time.
+    if (reference.includes("..") || reference.startsWith("//")) {
+      errors.push({
+        path,
+        message: `unsafe index path "${reference}"`
+      })
+      return
+    }
+    if (/^[a-z]+:/i.test(reference) && !/^https?:\/\//i.test(reference)) {
+      errors.push({
+        path,
+        message: "an included index must be a relative path or an HTTP(S) URL"
+      })
+      return
+    }
+    if (!includes.includes(reference)) includes.push(reference)
+  })
 
   const packs: PackIndexEntry[] = []
   const seenEntryIds = new Set<string>()
@@ -803,16 +811,18 @@ export const validatePackIndex = (
       if (!isRecord(raw)) return
       const entryId = asString(raw.id, 64)
       const entryPath = asString(raw.path, 500)
+      const readable = Boolean(entryPath && options.isReadable?.(entryPath))
       const entryKind =
-        raw.kind === "standard"
+        raw.kind === "standard" || (readable && raw.kind !== "ioc")
           ? "standard"
           : raw.kind === "ioc"
             ? "ioc"
             : undefined
-      if (!entryId || !ID_PATTERN.test(entryId) || !entryPath) {
+      const hasId = Boolean(entryId && ID_PATTERN.test(entryId))
+      if (!entryPath || (!readable && !hasId)) {
         warnings.push({
           path: `$.packs[${index}]`,
-          message: "entry skipped: missing or malformed id/path"
+          message: `entry skipped: missing or malformed ${entryPath ? `id for "${entryPath}"` : "path"}`
         })
         return
       }
@@ -823,14 +833,14 @@ export const validatePackIndex = (
         })
         return
       }
-      if (seenEntryIds.has(entryId)) {
+      if (!readable && seenEntryIds.has(entryId)) {
         errors.push({
           path: `$.packs[${index}].id`,
           message: `duplicate pack id "${entryId}"`
         })
         return
       }
-      seenEntryIds.add(entryId)
+      if (!readable) seenEntryIds.add(entryId)
       // A relative path must not climb out of the index location, name a
       // scheme of its own, or hop to another host through `//elsewhere/x.json`.
       if (
@@ -844,10 +854,11 @@ export const validatePackIndex = (
         })
         return
       }
+      const id = hasId ? entryId! : entryPath
       packs.push({
-        id: entryId,
+        id,
         kind: entryKind,
-        name: asString(raw.name, 120) ?? entryId,
+        name: asString(raw.name, 120) ?? id,
         dialect: asString(raw.dialect, 64) ?? "unknown",
         path: entryPath,
         templates:
