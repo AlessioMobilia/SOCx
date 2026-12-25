@@ -57,7 +57,7 @@ export const parameterizeReadableQuery = (
   const seen = new Set<string>()
   const text = body.replace(
     PARAMETER,
-    (_match, _quote, quotedName, quotedRaw, name, raw, literal) => {
+    (_match, quote, quotedName, quotedRaw, name, raw, literal) => {
       if (literal) return literal
       const label: string = quotedName ?? name
       const id = parameterId(label)
@@ -70,7 +70,9 @@ export const parameterizeReadableQuery = (
           label: definition?.label ?? label
         })
       }
-      return `{{var:${id}${raw || quotedRaw ? "" : "|quote"}}}`
+      // Only a quoted value brings quotes that replace the written ones.
+      if (quotedRaw) return `${quote}{{var:${id}}}${quote}`
+      return `{{var:${id}${raw ? "" : "|quote"}}}`
     }
   )
   return { text, variables }
@@ -86,8 +88,14 @@ const shareVariables = (
   variables: NonNullable<QueryPack["variables"]>,
   shared: NonNullable<QueryPack["variables"]>
 ) => {
-  const signature = ({ id: _id, label: _label, ...rest }: (typeof shared)[0]) =>
-    JSON.stringify(rest)
+  // Field by field: the validator returns the same definition in another order.
+  const signature = (variable: (typeof shared)[0]) =>
+    JSON.stringify([
+      variable.type,
+      variable.default,
+      variable.options,
+      variable.description
+    ])
   let body = text
   const used = variables.map((variable) => {
     let id = variable.id

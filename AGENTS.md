@@ -108,6 +108,9 @@
 - La lettura è in `readableMarkdown.ts`, la costruzione dei pack in
   `readablePacks.ts`. Mantenere le espressioni regolari lineari: i documenti
   arrivano dalla rete. Casi limite in `readableMetadata.test.ts`.
+- Confrontare le definizioni dei parametri campo per campo: il validatore ne
+  cambia l'ordine delle chiavi. Un parametro condiviso deve restare unico.
+- `<nome>` sostituisce le virgolette scritte attorno; `<nome|raw>` le conserva.
 - `queryCatalog.audit.test.ts` confronta i Markdown del catalogo con i pack JSON
   pubblicati. Eseguirlo quando cambia l'importatore o il generatore.
 

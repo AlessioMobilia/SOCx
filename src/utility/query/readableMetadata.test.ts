@@ -452,6 +452,41 @@ C | where t > ago(<range|raw>)
     ])
   })
 
+  it("shares a parameter that has a default and a note", () => {
+    const { pack } = only(`# T
+## Parameters
+| Parameter | Meaning | Default | Choices | Notes |
+|---|---|---|---|---|
+| index | Index | main | | Narrow it down |
+| span | Span | 10m | 1m, 10m | Width of a bar |
+| all | Everything | on | on / off | Slow |
+
+## A
+~~~spl
+index=<index|raw> <all|raw> span=<span|raw>
+~~~
+## B
+~~~spl
+index=<index|raw> <all|raw> span=<span|raw>
+~~~`)
+    expect(pack.variables?.map(({ id }) => id)).toEqual([
+      "index",
+      "all",
+      "span"
+    ])
+    expect(pack.templates[1].body).toBe(pack.templates[0].body)
+  })
+
+  it("keeps the quotes written around a raw parameter", () => {
+    const text = `## Q
+~~~spl
+host="<host|raw>" user="<user>" path='<path|raw>'
+~~~`
+    expect(render(text, { host: "srv-*", user: "bob", path: "a" })).toBe(
+      `host="srv-*" user="bob" path='a'`
+    )
+  })
+
   it("finds the shared table at the end of the document", () => {
     expect(
       render(`# T

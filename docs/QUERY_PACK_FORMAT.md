@@ -86,7 +86,9 @@ SigninLogs
 - `<account>` creates a form field and quotes its value with the dialect's
   literal syntax. An existing pair of quotes immediately around the marker is
   replaced by the dialect's quoted value. `<duration|raw>` inserts query syntax,
-  such as `24h`, as entered. Write fixed values directly in the query.
+  such as `24h`, as entered. Quotes written around a raw marker stay in the
+  query; SOCx 1.9.1 and earlier remove them. Write fixed values directly in the
+  query.
   Write `\<account>` to keep the angle-bracket text literally.
 - Do not place `<account>` in the middle of a longer string: the value brings its
   own quotes. A marker that directly follows a letter or a digit is read as a
