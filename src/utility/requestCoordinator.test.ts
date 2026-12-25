@@ -270,12 +270,14 @@ describe("API request coordinator", () => {
       cacheKey: "ip:192.0.2.1",
       request: firstRequest
     })
+    // Keys are hashed asynchronously, so two calls may be queued in any order.
+    await vi.waitFor(() => expect(firstRequest).toHaveBeenCalledTimes(1))
     const second = coordinator.run({
       provider: "AbuseIPDB",
       cacheKey: "ip:192.0.2.2",
       request: secondRequest
     })
-    await vi.waitFor(() => expect(firstRequest).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(secondRequest).not.toHaveBeenCalled()
 
     finishFirst()
