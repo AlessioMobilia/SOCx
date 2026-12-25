@@ -955,10 +955,10 @@ rendered output of every template.
 
 ### 15.2 Against the extension's own parser
 
-The repository ships an optional audit test that runs a whole catalogue through
-the real validator and renderer — the same code the extension runs — and fails
-on unresolved placeholders, `undefined` in the output, empty queries, warnings,
-or index/pack mismatches:
+The repository ships an optional audit test that loads a whole catalogue with
+the code the extension runs, included indexes and Markdown files too, and fails
+on unresolved placeholders, `undefined` in the output, empty queries, import
+warnings, or index/pack mismatches:
 
 ```bash
 SOCX_QUERY_PACK_AUDIT_DIR=/path/to/your-query-packs pnpm vitest run src/utility/query/queryCatalog.audit.test.ts
@@ -970,8 +970,9 @@ On PowerShell:
 $env:SOCX_QUERY_PACK_AUDIT_DIR = "C:\path\to\your-query-packs"; pnpm vitest run src/utility/query/queryCatalog.audit.test.ts
 ```
 
-The directory must contain an `index.json` whose entries point at your pack
-files.
+The directory must contain an `index.json` that lists your files or includes
+other indexes. A second test compares Markdown sources with the JSON packs
+generated from them; it is skipped when there is no `queries` folder.
 
 ### 15.3 Pre-flight checklist
 

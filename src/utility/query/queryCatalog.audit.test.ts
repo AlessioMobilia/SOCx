@@ -1,14 +1,10 @@
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import {
-  validatePackIndex,
-  validateQueryPack,
-  type BindableIocType
-} from "./packSchema"
+import { validateQueryPack, type BindableIocType } from "./packSchema"
 import { parseReadablePack } from "./readablePacks"
-import { applyIndexVerification } from "./registry"
+import { fetchSource } from "./registry"
 import { bundledDialectMap, renderTemplate } from "./render"
 
 // Optional release audit. Point this at a checkout of socx-query-packs to run
@@ -30,49 +26,38 @@ const SAMPLE_BY_TYPE: Record<BindableIocType, string> = {
 }
 
 describe.runIf(Boolean(CATALOG_ROOT))("published query catalogue", () => {
-  it("validates and renders every declared template", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("loads, validates and renders every query like a source", async () => {
     const root = resolve(CATALOG_ROOT!)
-    const indexRaw = JSON.parse(
-      readFileSync(resolve(root, "index.json"), "utf8")
-    )
-    const index = validatePackIndex(indexRaw)
-    expect(
-      index.ok,
-      index.errors.map((issue) => issue.message).join("; ")
-    ).toBe(true)
-    if (!index.ok) return
+    vi.stubGlobal("fetch", async (url: string) => {
+      const file = resolve(
+        root,
+        `.${decodeURIComponent(new URL(url).pathname)}`
+      )
+      return existsSync(file)
+        ? new Response(readFileSync(file, "utf8"))
+        : new Response("", { status: 404 })
+    })
+    const { status, message, packs } = await fetchSource({
+      id: "audit",
+      url: "https://catalogue.example/index.json",
+      enabled: true
+    })
+    // The message also carries the import warnings of Markdown files.
+    expect(message).toBeUndefined()
+    expect(status).toBe("ok")
 
     const dialects = bundledDialectMap()
-    let templateCount = 0
-
-    for (const entry of index.value.packs) {
-      const packPath = resolve(root, entry.path)
-      expect(packPath.startsWith(root)).toBe(true)
-      const parsed = JSON.parse(readFileSync(packPath, "utf8"))
-      const validated = validateQueryPack(parsed, {
+    for (const pack of packs!) {
+      const validated = validateQueryPack(pack, {
         knownDialects: new Set(dialects.keys())
       })
-      expect(
-        validated.ok,
-        validated.errors
-          .map((issue) => `${issue.path}: ${issue.message}`)
-          .join("; ")
-      ).toBe(true)
-      if (!validated.ok) continue
-
-      const pack = applyIndexVerification(entry, parsed, validated.value)
-      expect(pack.id).toBe(entry.id)
-      expect(pack.kind).toBe(entry.kind)
-      if (typeof entry.verified === "boolean") {
-        expect(pack.verified).toBe(entry.verified)
-      }
-      expect(pack.templates).toHaveLength(
-        entry.templates ?? pack.templates.length
-      )
-      expect(validated.warnings).toHaveLength(0)
-      templateCount += pack.templates.length
+      expect(validated.errors, pack.name).toEqual([])
+      expect(validated.warnings, pack.name).toEqual([])
 
       for (const template of pack.templates) {
+        const label = `${pack.name}/${template.id}`
         const indicators = Object.keys(template.byType ?? {}).map((type) => ({
           type: type as BindableIocType,
           value: SAMPLE_BY_TYPE[type as BindableIocType]
@@ -83,33 +68,21 @@ describe.runIf(Boolean(CATALOG_ROOT))("published query catalogue", () => {
           dialects,
           indicators
         })
-        expect(outcome.errors, `${pack.id}/${template.id}`).toHaveLength(0)
-        expect(
-          outcome.queries.length,
-          `${pack.id}/${template.id}`
-        ).toBeGreaterThan(0)
+        expect(outcome.errors, label).toHaveLength(0)
+        expect(outcome.queries.length, label).toBeGreaterThan(0)
         for (const query of outcome.queries) {
-          expect(query.text.trim(), `${pack.id}/${template.id}`).not.toBe("")
-          expect(query.text, `${pack.id}/${template.id}`).not.toMatch(
-            /\{\{[^}]+\}\}/
-          )
-          expect(query.text, `${pack.id}/${template.id}`).not.toContain(
-            "undefined"
-          )
+          expect(query.text.trim(), label).not.toBe("")
+          expect(query.text, label).not.toMatch(/\{\{[^}]+\}\}/)
+          expect(query.text, label).not.toContain("undefined")
         }
       }
     }
-
-    expect(templateCount).toBe(
-      index.value.packs.reduce(
-        (total, entry) => total + (entry.templates ?? 0),
-        0
-      )
-    )
   })
 
-  it("reads the Markdown sources like the published packs", () => {
+  it("reads the Markdown sources like the published packs", (context) => {
     const root = resolve(CATALOG_ROOT!)
+    // Only a catalogue that generates its JSON packs keeps both formats.
+    if (!existsSync(resolve(root, "queries"))) context.skip()
     const dialects = bundledDialectMap()
     const plain = (value?: string) => value?.replace(/`([^`]+)`/g, "$1")
     const index = JSON.parse(readFileSync(resolve(root, "index.json"), "utf8"))

@@ -111,8 +111,10 @@
 - Confrontare le definizioni dei parametri campo per campo: il validatore ne
   cambia l'ordine delle chiavi. Un parametro condiviso deve restare unico.
 - `<nome>` sostituisce le virgolette scritte attorno; `<nome|raw>` le conserva.
-- `queryCatalog.audit.test.ts` confronta i Markdown del catalogo con i pack JSON
-  pubblicati. Eseguirlo quando cambia l'importatore o il generatore.
+- `queryCatalog.audit.test.ts` carica un catalogo come fa l'estensione, con indici
+  inclusi e file Markdown, e confronta i Markdown con i pack JSON generati quando
+  esiste la cartella `queries`. Eseguirlo quando cambia l'importatore o il
+  generatore.
 
 ## Indici con file JSON e Markdown
 
