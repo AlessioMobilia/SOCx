@@ -171,3 +171,8 @@
   poteva essere ancora in revisione: Chrome sostituisce l'invio in sospeso, Edge
   attende la fine della certificazione precedente. Un nuovo tag annulla il
   workflow ancora in corso: attendere che finisca prima di crearlo.
+
+## Rilascio 1.9.2
+
+- Usare GitHub Actions con il tag `v1.9.2` per Chrome, Edge e Firefox, come
+  richiesto dall'utente.
